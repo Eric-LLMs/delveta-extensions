@@ -13,7 +13,7 @@ the host application. It mirrors the host's Data Pack checks:
 * when ``--primary-key`` is supplied, every record carries that key.
 
 Usage:
-    validate_datapack.py dist/packs/vocab4k-book-1.zip
+    validate_datapack.py dist/vocab4k-ai/packs/vocab4k-book-1.zip
     validate_datapack.py --dir .tmp/packs/vocab4k-book-1 --primary-key word_id
 """
 from __future__ import annotations

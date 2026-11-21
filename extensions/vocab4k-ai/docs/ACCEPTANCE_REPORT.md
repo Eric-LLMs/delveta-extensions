@@ -11,14 +11,14 @@ surfaces it uses.
 
 | Artifact | Value |
 | --- | --- |
-| Extension package | `dist/vocab4k-ai.zip` |
+| Extension package | `dist/vocab4k-ai/vocab4k-ai-1.1.0.zip` |
 | ZIP bytes | 331,256 |
 | Archive entries | 26 |
 | ZIP SHA-256 | `1bb39bea8aff9560ebf8c951999116b3a3aaf7eb9bfaf83298fd7d4be55239d2` |
 | Package version | 1.1.0 |
 | Declared tools | 4 |
 | Built-in dataset | `words` (5 demo records) |
-| Data Packs | `dist/packs/vocab4k-book-{1..6}.zip` |
+| Data Packs | `dist/vocab4k-ai/packs/vocab4k-book-{1..6}.zip` |
 | Pack size | 35.2–39.0 MB each |
 | Pack records | 600 each |
 | Pack archive limits | 256 MiB, 5,000 entries, 64 MiB per file, 512 MiB total |
@@ -31,18 +31,20 @@ never widens or bypasses the install limit.
 Package validation:
 
 ```text
-validate_extension.py dist/vocab4k-ai.zip
+validate_extension.py --project vocab4k-ai
   files=26 version=1.1.0 tools=4 datasets=["words"] — 0 errors, 0 warnings, 0 limit errors
 
-validate_datapack.py dist/packs/vocab4k-book-N.zip --primary-key word_id
+validate_datapack.py dist/vocab4k-ai/packs/vocab4k-book-N.zip --primary-key word_id
   records=600 — valid for all six packs
 ```
 
 ## Real-machine results
 
-Driven by `DeepDive/.tmp/datapack_acceptance.py` over CDP against the running desktop
-and the running API. Every import, delete, search, review and executor call below is a
-real request; no model turn is started, so no paid inference happens.
+Driven by an external host-side harness over CDP against the running desktop and the
+running API. The harness lives in the Delveta host repository's scratch directory
+(`.tmp/datapack_acceptance.py`); it is not part of this repository and is not a runtime
+dependency of the extension. Every import, delete, search, review and executor call
+below is a real request; no model turn is started, so no paid inference happens.
 
 **82 checks, 82 passed, 0 failed.**
 
@@ -154,13 +156,13 @@ below pass independently of them.
 
 ```bash
 # package and validate
-python scripts/validate_extension.py extensions/vocab4k-ai
-python scripts/package_extension.py extensions/vocab4k-ai --out dist/vocab4k-ai.zip --force
+python scripts/validate_extension.py --project vocab4k-ai
+python scripts/package_extension.py --project vocab4k-ai --force
 
 # extension unit tests
 node --test extensions/vocab4k-ai/tests/scheduler.test.mjs
 
-# real-machine acceptance (from the DeepDive repository root, with the desktop and
-# API running)
+# real-machine acceptance (external host harness; run from the Delveta repository root
+# with the desktop and API running)
 .venv/Scripts/python.exe .tmp/datapack_acceptance.py
 ```

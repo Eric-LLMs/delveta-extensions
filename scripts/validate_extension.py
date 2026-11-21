@@ -6,10 +6,11 @@ extension and does not import the host application. It mirrors the checks the ho
 performs at upload time (archive intake + manifest parsing) so a package that passes
 here is very likely to install.
 
-Two modes:
+Three modes:
 
-    validate_extension.py <extension-dir>
-    validate_extension.py --zip dist/vocab4k-ai.zip
+    validate_extension.py --project <slug>       one project under extensions/
+    validate_extension.py extensions/<slug>      an explicit project directory
+    validate_extension.py dist/<slug>/<slug>-<version>.zip
 
 Directory mode validates the files that ``package_extension.py`` would ship: every
 file except the standard non-runtime directories (tests, tools, build, .git, ...).
@@ -27,6 +28,8 @@ import unicodedata
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+
+import extension_projects
 
 # ── host rules (mirrored) ───────────────────────────────────────────────────
 
@@ -84,9 +87,11 @@ MAX_CONTRIBUTIONS = 16
 
 #: Directories that are source-side only and never belong to a runtime package.
 EXCLUDED_DIRS = frozenset(
-    {".git", ".hg", ".svn", "tests", "test", "tools", "build", "__pycache__",
+    {".git", ".hg", ".svn", "tests", "test", "tools", "build", "docs", "__pycache__",
      ".tmp", "node_modules", ".venv", "venv", "dist"}
 )
+#: Project metadata and the optional build hook: useful in the repository, not runtime.
+EXCLUDED_ROOT_FILES = frozenset({"README.md", "CHANGELOG.md", "build.py"})
 EXCLUDED_FILES = frozenset({".DS_Store", "Thumbs.db", "grep.exe.stackdump"})
 
 #: Errors a packaging run may override with --force (resource limits only).
@@ -198,6 +203,8 @@ def runtime_files(extension_dir: Path) -> list[str]:
         relative = path.relative_to(root)
         if any(part in EXCLUDED_DIRS for part in relative.parts[:-1]):
             continue
+        if len(relative.parts) == 1 and relative.name in EXCLUDED_ROOT_FILES:
+            continue
         if relative.name in EXCLUDED_FILES:
             continue
         files.append(relative.as_posix())
@@ -220,6 +227,7 @@ class _Manifest:
         self.report = report
         self.collections: dict[str, dict] = {}
         self.datasets: dict[str, dict] = {}
+        self.tool_ids: set[str] = set()
         self.permissions: frozenset[str] = frozenset()
 
     def require(self, condition: bool, message: str, code: str = "manifest.invalid") -> bool:
@@ -242,8 +250,8 @@ class _Manifest:
         self.require(isinstance(name, str) and 0 < len(name) <= 80, "name must be 1..80 chars")
         version = raw.get("version")
         self.require(
-            isinstance(version, str) and bool(VERSION_RE.match(version)),
-            "version must be semantic (X.Y.Z)",
+            isinstance(version, str) and len(version) <= 40 and bool(VERSION_RE.match(version)),
+            "version must be semantic (X.Y.Z) and at most 40 characters",
         )
         host_api = raw.get("host_api_version", "1.0")
         self.require(host_api in HOST_API_VERSIONS, f"unsupported host_api_version: {host_api!r}")
@@ -251,6 +259,17 @@ class _Manifest:
         if entry is not None:
             self.require(entry in self.files, f"entry is missing from the package: {entry!r}",
                          "manifest.missing_file")
+
+        # `packs/` is created by the host for user-imported Data Packs; a package that
+        # ships files there would collide with that namespace.
+        reserved = sorted(
+            name for name in self.files if name == "packs" or name.startswith("packs/")
+        )
+        self.require(
+            not reserved,
+            "package paths under 'packs/' are reserved for user Data Packs: "
+            f"{reserved[:3]}",
+        )
 
         permissions_raw = raw.get("permissions", [])
         if not self.require(isinstance(permissions_raw, list), "permissions must be a list"):
@@ -275,12 +294,33 @@ class _Manifest:
             self.require(resources.get("data_root", "data") == "data",
                          "resources.data_root must be 'data'")
 
+        configuration = raw.get("configuration") or {}
+        if self.require(isinstance(configuration, dict), "configuration must be an object"):
+            if configuration:
+                schema = configuration.get("schema")
+                if self.require(isinstance(schema, dict), "configuration.schema must be an object"):
+                    self._schema(schema, "configuration.schema")
+                    self.require(schema.get("type") == "object",
+                                 "configuration.schema must describe an object")
+                self.require(
+                    isinstance(configuration.get("defaults") or {}, dict),
+                    "configuration.defaults must be an object",
+                )
+
         data_schema = raw.get("data_schema") or {}
         if self.require(isinstance(data_schema, dict), "data_schema must be an object"):
             self.collections = self._collections(data_schema.get("collections") or {})
 
         self.datasets = self._datasets(raw.get("datasets"))
         self._tools(raw.get("agent_tools"))
+        for index, item in enumerate(raw.get("tool_entries") or []):
+            if not self.require(isinstance(item, dict), f"tool_entries[{index}] must be an object"):
+                continue
+            tool_id = item.get("tool_id")
+            self.require(
+                isinstance(tool_id, str) and tool_id in self.tool_ids,
+                f"tool_entries[{index}] references an undeclared tool: {tool_id!r}",
+            )
         self._contributions(raw.get("contributions"))
 
     def _contributions(self, raw: object) -> None:
@@ -380,28 +420,30 @@ class _Manifest:
                 continue
             self.require(tool_id not in seen, f"duplicate tool_id: {tool_id!r}")
             seen.add(tool_id)
-            display = item.get("name")
+            self.tool_ids.add(tool_id)
+            display = item.get("name") or tool_id
             self.require(
                 isinstance(display, str) and 0 < len(display) <= 80,
                 f"{label}.name must be 1..80 chars",
             )
             description = item.get("description")
             self.require(
-                isinstance(description, str) and 0 < len(description) <= 2000,
-                f"{label}.description must be 1..2000 chars",
+                isinstance(description, str) and 0 < len(description) <= 1024,
+                f"{label}.description must be 1..1024 chars",
             )
             schema = item.get("input_schema")
             if self.require(isinstance(schema, dict), f"{label}.input_schema must be an object"):
                 self._schema(schema, f"{label}.input_schema")
                 self.require(
+                    schema.get("type") == "object",
+                    f"{label}.input_schema must describe an object",
+                )
+                self.require(
                     schema.get("additionalProperties") is False,
                     f"{label}.input_schema.additionalProperties must be false",
                 )
-            output = item.get("output_schema")
-            if output is not None and self.require(
-                isinstance(output, dict), f"{label}.output_schema must be an object"
-            ):
-                self._schema(output, f"{label}.output_schema")
+            # The host validates output_schema unconditionally, so it is required.
+            self._schema(item.get("output_schema"), f"{label}.output_schema")
             tool_permissions = item.get("permissions", [])
             if not self.require(
                 isinstance(tool_permissions, list)
@@ -853,20 +895,55 @@ def validate_zip(path: Path) -> Report:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("path", help="extension directory or package ZIP")
+    parser.add_argument("path", nargs="?", help="extension directory or package ZIP")
+    parser.add_argument("--project", help="project slug under extensions/")
+    parser.add_argument("--all", action="store_true",
+                        help="validate every discovered project (explicit batch only)")
+    parser.add_argument("--root", help="repository root (default: this repository)")
     parser.add_argument("--json", dest="json_path", help="write the report as JSON")
     args = parser.parse_args(argv)
 
-    target = Path(args.path)
-    if target.suffix.lower() == ".zip":
-        report = validate_zip(target)
-    else:
-        report = validate_directory(target)
+    selected = sum(value is not None for value in (args.path, args.project)) + int(args.all)
+    if selected > 1:
+        parser.error("choose exactly one of: a path, --project <slug>, --all")
+    if selected == 0:
+        root = extension_projects.repository_root(args.root)
+        slugs = extension_projects.available_slugs(root)
+        parser.error(
+            "no project selected. Pass --project <slug>, --all, or a path. "
+            + ("Available projects: " + ", ".join(slugs) if slugs
+               else f"No projects found under {extension_projects.projects_root(root)}")
+        )
 
+    root = extension_projects.repository_root(args.root)
+    if args.all:
+        return _validate_all(root, args.json_path)
+
+    if args.project:
+        try:
+            project = extension_projects.resolve(args.project, root)
+        except extension_projects.ProjectSelectionError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        target = project.path
+    else:
+        target = Path(args.path)
+
+    report = _validate_target(target)
+    return _emit(report, args.json_path, target)
+
+
+def _validate_target(target: Path):
+    if target.suffix.lower() == ".zip":
+        return validate_zip(target)
+    return validate_directory(target)
+
+
+def _emit(report: Report, json_path: str | None, target: Path) -> int:
     payload = report.as_dict()
     print(json.dumps(payload, ensure_ascii=False, indent=2))
-    if args.json_path:
-        Path(args.json_path).write_text(
+    if json_path:
+        Path(json_path).write_text(
             json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
         )
     if report.errors:
@@ -875,6 +952,39 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(f"OK: {len(report.warnings)} warning(s)", file=sys.stderr)
     return 0
+
+
+def _validate_all(root: Path, json_path: str | None) -> int:
+    found = extension_projects.discover(root)
+    if not found:
+        print(f"No extension projects found under {extension_projects.projects_root(root)}",
+              file=sys.stderr)
+        return 2
+
+    results = []
+    failures = 0
+    for project in found:
+        if project.error is not None:
+            failures += 1
+            results.append({"project": project.slug, "ok": False,
+                            "errors": [{"code": "project.invalid",
+                                        "message": project.error}]})
+            print(f"FAILED {project.slug}: {project.error}", file=sys.stderr)
+            continue
+        report = validate_directory(project.path)
+        failures += 0 if report.ok else 1
+        results.append({"project": project.slug, "manifest_id": project.runtime_id,
+                        **report.as_dict()})
+        status = "OK" if report.ok else "FAILED"
+        print(f"{status:6} {project.slug}: {len(report.errors)} error(s), "
+              f"{len(report.warnings)} warning(s)", file=sys.stderr)
+
+    if json_path:
+        Path(json_path).write_text(
+            json.dumps({"root": str(root), "projects": results}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    return 0 if failures == 0 else 1
 
 
 if __name__ == "__main__":

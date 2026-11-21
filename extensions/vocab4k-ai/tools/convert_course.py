@@ -7,11 +7,13 @@ halves:
 
 * the extension package gets a 5-word demo (``data/words.json``) and only the media
   those five words use (``ui/media/<unit>/<file>``), so the install stays small;
-* ``dist/packs/vocab4k-book-1..6.zip`` are generic Delveta Data Packs. Each carries one
-  book's records (``data/words.json``), its media (``media/<unit>/<file>``) and a
-  ``datapack.json`` with the file list, sizes and SHA-256 digests.
+* ``dist/vocab4k-ai/packs/vocab4k-book-1..6.zip`` are generic Delveta Data Packs. Each
+  carries one book's records (``data/words.json``), its media
+  (``media/<unit>/<file>``) and a ``datapack.json`` with the file list, sizes and
+  SHA-256 digests.
 
-Reports are written to ``build/conversion_report.json`` and ``docs/CONVERSION_REPORT.md``
+Reports are written to ``build/conversion_report.json`` and
+``extensions/vocab4k-ai/docs/CONVERSION_REPORT.md``
 and include a per-book breakdown: records, media, bytes, missing files, duplicate words
 and the actual distribution (which is measured, never assumed to be equal).
 
@@ -1187,7 +1189,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--packs-out",
-        default=str(repo / "dist" / "packs"),
+        default=str(repo / "dist" / "vocab4k-ai" / "packs"),
         help="directory to write the six Data Pack archives into",
     )
     parser.add_argument(
@@ -1201,7 +1203,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--report-md",
-        default=str(repo / "docs" / "CONVERSION_REPORT.md"),
+        default=str(repo / "extensions" / "vocab4k-ai" / "docs" / "CONVERSION_REPORT.md"),
     )
     return convert(parser.parse_args(argv))
 

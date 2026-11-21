@@ -1,51 +1,67 @@
-﻿# delveta-extensions
+# delveta-extensions
 
-Extension packages and runtime Data Packs for the Delveta Extensions Framework.
+Independent Tier 1 extension projects for the Delveta host, plus the repository tooling
+that discovers, validates and packages them.
 
-The framework distinguishes two artifacts:
+Each directory under `extensions/` is a self-contained project: its own source, UI,
+business logic, default data, dependencies, build, tests, version and release artifact.
+Changing or releasing one project never touches another.
 
-| Artifact | Contains | Intake |
-| --- | --- | --- |
-| **Extension Package** | code, UI, `manifest.json`, small default dataset | one ZIP installed once per user |
-| **Data Pack** | one dataset instance plus media, no code | one ZIP per dataset, imported at runtime |
+## Projects
 
-Data Packs are described in
-[docs/EXTENSIONS_DATAPACK_FORMAT.md](docs/EXTENSIONS_DATAPACK_FORMAT.md); the authoring
-surface is in [docs/EXTENSIONS_DEVELOPER_GUIDE.md](docs/EXTENSIONS_DEVELOPER_GUIDE.md).
+| Project | Purpose | Version | Status | Directory |
+| --- | --- | --- | --- | --- |
+| Vocabulary 4K (`vocab4k-ai`) | Vocabulary study workspace with spaced review, built-in demo cards, and six courses delivered as Data Packs | 1.1.0 | stable | [extensions/vocab4k-ai](extensions/vocab4k-ai/) |
 
-## Layout
+`vocab4k-ai` is the folder name used for selection; the installed identity is the
+`id` declared in its manifest. See
+[Repository Guide](docs/REPOSITORY_GUIDE.md#project-slug-and-runtime-identity).
 
-```
-docs/                    platform and authoring documentation
-scripts/                 generic validate/package helpers and the course converter
-extensions/vocab4k-ai/   lightweight extension package (UI + five demo words)
-dist/                    build output: vocab4k-ai.zip and dist/packs/vocab4k-book-*.zip
-```
+## Artifacts
 
-## Build
+| Artifact | Contains | Built into | Lifecycle |
+| --- | --- | --- | --- |
+| **Extension Package** | code, UI, `manifest.json`, small default dataset | `dist/<slug>/<slug>-<version>.zip` | installed, updated and uninstalled per user |
+| **Data Pack** | one dataset instance plus its media, no code | `dist/<slug>/packs/*.zip` | imported and removed by the user at runtime |
 
-```bash
-# extension package
-python scripts/validate_extension.py extensions/vocab4k-ai
-python scripts/package_extension.py extensions/vocab4k-ai --out dist/vocab4k-ai.zip
+The two have separate size limits. A course or corpus belongs in a Data Pack, not in the
+install package.
 
-# a Data Pack (directory -> validated zip)
-python scripts/package_datapack.py path/to/staged-pack --out dist/packs/my-pack.zip \
-  --dataset words --dataset-id my-pack --title "My Pack" --primary-key word_id
-python scripts/validate_datapack.py dist/packs/my-pack.zip --primary-key word_id
-```
+## Select, validate, package
 
-## vocab4k-ai
-
-`extensions/vocab4k-ai` ships the interface, the study/review scheduling, and five
-built-in demo words. The six course Books are distributed separately as Data Packs.
-
-Regenerate the demo data and all six packs from the source course archive:
+Discovery is filesystem-driven; no project is hard-coded in the tooling.
 
 ```bash
-python extensions/vocab4k-ai/tools/convert_course.py \
-  --source "path/to/course.zip"
+python scripts/list_extensions.py
+
+python scripts/validate_extension.py --project vocab4k-ai
+python scripts/package_extension.py --project vocab4k-ai
 ```
 
-The converter writes the demo dataset and media into the extension source, the six packs
-into `dist/packs/`, and per-book measurements into `docs/CONVERSION_REPORT.md`.
+- a command with no selection refuses to run and prints the available projects;
+- `--project <slug>` operates on that project only;
+- an unknown slug fails and lists the valid ones;
+- `--all` is an explicit batch mode and cannot be combined with `--out` or `--report`.
+
+The package lands at `dist/vocab4k-ai/vocab4k-ai-1.1.0.zip`. Older versions of the same
+project are preserved, and no other project's files are read or written.
+
+## Install
+
+1. Open the Delveta desktop **More → Extensions** surface.
+2. Import `dist/<slug>/<slug>-<version>.zip`.
+3. Grant the permissions the manifest declares, then enable the extension.
+4. Open it from the Extensions surface, or use the shortcut it contributes.
+
+Installing grants nothing. An update keeps grants, Storage and imported Data Packs.
+
+## Documentation
+
+| Document | Covers |
+| --- | --- |
+| [Repository Guide](docs/REPOSITORY_GUIDE.md) | project layout, slug vs runtime identity, selection, output, Git policy |
+| [Extension Development](docs/EXTENSION_DEVELOPMENT.md) | creating a project, its own stack and build hook, release checklist |
+| [Host API Reference](docs/HOST_API_REFERENCE.md) | manifest, iframe isolation, Bridge SDK, Storage, Agent tools, assets, permissions, compatibility |
+| [Data Pack Guide](docs/DATAPACK_GUIDE.md) | dataset declarations, pack format, import and merge rules |
+
+Per-project documentation lives with the project, starting at its `README.md`.

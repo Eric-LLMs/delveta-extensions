@@ -1,0 +1,110 @@
+# Vocabulary 4K
+
+A vocabulary study workspace for the Delveta host: flashcards with spaced review, two
+languages, audio and images, progress tracking across sessions, and Agent tools that can
+search the user's cards.
+
+The extension ships with five demo cards so it works immediately after install. Six
+course Books are distributed separately as Data Packs and can be imported at runtime.
+
+## Features
+
+- card browsing by course, unit and due state;
+- spaced review with grades, intervals, ease and lapse tracking;
+- progress and review history stored per user and per extension;
+- audio playback, images and example sentences;
+- Agent context: the current card is handed to the Agent for the next turn;
+- Agent tools: search words, read one card, read progress, list due reviews;
+- six optional Books delivered as Data Packs, de-duplicated by `word_id`.
+
+## Stack
+
+Plain HTML, CSS and ES modules. No bundler, no runtime dependencies, no build step. The
+host serves the package inside an isolated `ext://` frame and exposes the Bridge SDK.
+
+| Path | Responsibility |
+| --- | --- |
+| `index.html` | entry document and view shell |
+| `ui/app.js` | application wiring and view routing |
+| `ui/store.js` | storage access and progress persistence |
+| `ui/scheduler.js` | spaced-review scheduling |
+| `ui/session.js` | review session state |
+| `ui/practice.js` | practice flow |
+| `ui/media.js` | packaged and Data Pack media resolution |
+| `ui/app.css`, `ui/icon.svg` | presentation |
+| `data/words.json` | five packaged demo cards |
+| `ui/media/` | demo media referenced by those cards |
+| `tests/` | scheduler tests |
+| `tools/convert_course.py` | rebuilds demo data, media and the six Data Packs |
+
+## Data model
+
+The manifest declares one dataset, `words`, with `word_id` as its primary key. The
+packaged default is `data/words.json`; imported Data Packs are merged after it, and the
+first row for a `word_id` wins.
+
+Storage collections:
+
+- `progress` — one scheduling row per `word_id` and dataset;
+- `review_log` — one row per graded review;
+- `progress_summary` — per-dataset aggregates.
+
+Progress is keyed by `dataset_id` plus word id. Re-importing or deleting a Data Pack does
+not delete review history; importing the same `dataset_id` relinks it.
+
+## Permissions
+
+`storage.read`, `storage.write`, `agent.invoke`, `datapacks.read`, `datapacks.write`.
+
+Installing grants nothing; the user grants these and enables the extension.
+
+## Commands
+
+Run from the project directory:
+
+```bash
+node --test tests/scheduler.test.mjs
+```
+
+Rebuild the demo data, media and all six course Data Packs from the read-only source
+archive:
+
+```bash
+python tools/convert_course.py --source "path/to/course.zip"
+```
+
+From the repository root, validate and package this project only:
+
+```bash
+python scripts/validate_extension.py --project vocab4k-ai
+python scripts/package_extension.py --project vocab4k-ai
+```
+
+Output:
+
+```text
+dist/vocab4k-ai/vocab4k-ai-1.1.0.zip
+dist/vocab4k-ai/packs/vocab4k-book-1.zip … vocab4k-book-6.zip
+```
+
+Validate a pack:
+
+```bash
+python scripts/validate_datapack.py dist/vocab4k-ai/packs/vocab4k-book-1.zip \
+  --primary-key word_id
+```
+
+## Install
+
+1. Import `dist/vocab4k-ai/vocab4k-ai-1.1.0.zip` from **More → Extensions**.
+2. Grant the five permissions and enable the extension.
+3. Open Vocabulary 4K from the Extensions surface.
+4. Import Book Data Packs from the extension's pack manager.
+
+## Compatibility
+
+- Tier 1, `host_api_version` `1.0`;
+- requires the host's Data Pack support (`datapacks.read` / `datapacks.write`);
+- desktop `ext://` origin; the web host can serve assets but not the extension frame.
+
+Project-specific reports are under `docs/` in this directory.
