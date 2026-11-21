@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vocabulary 4K</title>
+    <link rel="stylesheet" href="ui/app.css" />
+    <script src="sdk/delveta-extension.js" defer></script>
+    <script src="ui/scheduler.js" defer></script>
+    <script src="ui/session.js" defer></script>
+    <script src="ui/store.js" defer></script>
+    <script src="ui/media.js" defer></script>
+    <script src="ui/practice.js" defer></script>
+    <script src="ui/app.js" defer></script>
+  </head>
+  <body>
+    <header class="app-head">
+      <div class="brand">
+        <h1>Vocabulary 4K</h1>
+        <p id="meta" class="muted">Loading the course…</p>
+      </div>
+      <div class="head-actions">
+        <label class="check">
+          <input type="checkbox" id="auto-audio" checked />
+          <span>Auto audio</span>
+        </label>
+        <span id="storage-state" class="pill">connecting</span>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Vocabulary views">
+      <button type="button" class="tab is-active" data-view="learn" role="tab" aria-selected="true">Learn</button>
+      <button type="button" class="tab" data-view="review" role="tab" aria-selected="false">
+        Review <span id="due-badge" class="badge">0</span>
+      </button>
+      <button type="button" class="tab" data-view="progress" role="tab" aria-selected="false">Progress</button>
+      <button type="button" class="tab" data-view="packs" role="tab" aria-selected="false">
+        Books <span id="pack-count" class="badge">0</span>
+      </button>
+      <button type="button" class="tab" data-view="practice" role="tab" aria-selected="false">Practice</button>
+    </nav>
+
+    <main>
+      <section id="view-learn" class="view is-active" role="tabpanel" aria-label="Learn">
+        <aside class="browser">
+          <div class="selectors">
+            <label>Book <select id="book-select"></select></label>
+            <label>Unit <select id="unit-select"></select></label>
+          </div>
+          <label class="search">
+            <span class="sr-only">Search words</span>
+            <input id="search-input" type="search" placeholder="Search word, meaning, example" autocomplete="off" />
+          </label>
+          <p id="list-caption" class="muted"></p>
+          <ul id="word-list" class="word-list" aria-label="Words"></ul>
+          <button type="button" id="search-clear" class="link" hidden>Back to the unit</button>
+        </aside>
+        <div id="learn-stage" class="stage"></div>
+      </section>
+
+      <section id="view-review" class="view" role="tabpanel" aria-label="Review" hidden>
+        <div class="stage review-stage">
+          <div class="review-top">
+            <p id="review-progress" class="muted">No session yet.</p>
+            <button type="button" id="start-review" class="primary">Start review</button>
+          </div>
+          <div id="review-card"></div>
+        </div>
+      </section>
+
+      <section id="view-progress" class="view" role="tabpanel" aria-label="Progress" hidden>
+        <div class="stats-page">
+          <div id="stats" class="stats"></div>
+          <h2 class="section-title">Per-book progress</h2>
+          <div id="book-stats" class="book-stats"></div>
+          <div class="row">
+            <button type="button" id="refresh-stats" class="primary">Recalculate</button>
+            <span id="progress-note" class="muted"></span>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-packs" class="view" role="tabpanel" aria-label="Books" hidden>
+        <div class="packs-page">
+          <div class="pack-head">
+            <div>
+              <h2>Study books</h2>
+              <p class="muted">
+                The five demo words are built into the extension. Import a Book Data Pack
+                to add its records and media to this account. Progress is stored by stable
+                dataset identity, so deleting or replacing a pack never loses your history.
+              </p>
+            </div>
+            <div class="pack-actions">
+              <button type="button" id="pack-import" class="primary">Import Data Pack</button>
+              <button type="button" id="pack-recheck" class="ghost" hidden>Check status</button>
+              <input id="pack-file" type="file" accept=".zip,application/zip" hidden />
+            </div>
+          </div>
+          <div id="pack-progress-wrap" class="pack-progress" hidden>
+            <progress id="pack-progress"></progress>
+            <span id="pack-progress-text" class="muted"></span>
+          </div>
+          <p id="pack-status" class="status" role="status"></p>
+          <div id="pack-list" class="pack-list"></div>
+          <p class="muted small">
+            Data Packs are validated by the host before they are mounted: archive safety,
+            file list, sizes, SHA-256 and schema version. The extension never receives the
+            account token and never executes pack code.
+          </p>
+        </div>
+      </section>
+
+      <section id="view-practice" class="view" role="tabpanel" aria-label="Practice" hidden>
+        <div class="practice-page">
+          <div id="practice-target" class="practice-target"></div>
+          <div id="mode-buttons" class="mode-buttons" role="group" aria-label="Practice mode"></div>
+          <label class="question">
+            <span>Your question (optional)</span>
+            <textarea id="practice-question" rows="3" placeholder="e.g. How is this different from “accept”?" ></textarea>
+          </label>
+          <div class="row">
+            <button type="button" id="send-context" class="primary">Send context to the Agent</button>
+            <button type="button" id="copy-prompt" class="ghost">Copy prompt</button>
+          </div>
+          <p id="practice-status" class="status" role="status"></p>
+          <pre id="context-preview" class="preview" aria-label="Agent context preview"></pre>
+          <p class="muted small">
+            The extension can queue a context block for the Agent. It cannot call the model
+            directly and does not bypass the host Agent's security checks.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <audio id="audio-word" preload="metadata"></audio>
+    <audio id="audio-example" preload="metadata"></audio>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

@@ -1,0 +1,241 @@
+{
+  "manifest_version": 1,
+  "runtime_tier": 1,
+  "host_api_version": "1.0",
+  "id": "vocab4k-ai",
+  "name": "Vocabulary 4K",
+  "version": "1.1.0",
+  "entry": "index.html",
+  "permissions": [
+    "storage.read",
+    "storage.write",
+    "agent.invoke",
+    "datapacks.read",
+    "datapacks.write"
+  ],
+  "assets": {
+    "media_root": "ui/media"
+  },
+  "resources": {
+    "data_root": "data"
+  },
+  "datasets": {
+    "words": {
+      "schema_version": 1,
+      "primary_key": "word_id",
+      "fields": {
+        "word_id": { "type": "string" },
+        "uid": { "type": "string" },
+        "book": { "type": "integer" },
+        "unit": { "type": "integer" },
+        "unit_key": { "type": "string" },
+        "unit_label": { "type": "string" },
+        "index_in_unit": { "type": "integer" },
+        "index_global": { "type": "integer" },
+        "word": { "type": "string" },
+        "ipa": { "type": "string" },
+        "meaning": { "type": "string" },
+        "meaning_zh": { "type": "string" },
+        "example": { "type": "string" },
+        "example_zh": { "type": "string" },
+        "image": { "type": "string" },
+        "audio_word": { "type": "string" },
+        "audio_example": { "type": "string" },
+        "duration_word": { "type": "number" },
+        "duration_example": { "type": "number" }
+      },
+      "default": "data/words.json",
+      "packs": {
+        "enabled": true,
+        "schema_versions": [1]
+      }
+    }
+  },
+  "data_schema": {
+    "collections": {
+      "progress": {
+        "primary_key": "word_id",
+        "fields": {
+          "word_id": { "type": "string" },
+          "dataset_id": { "type": "string" },
+          "word": { "type": "string" },
+          "book": { "type": "integer" },
+          "unit_key": { "type": "string" },
+          "status": { "type": "string" },
+          "ease": { "type": "number" },
+          "interval_days": { "type": "number" },
+          "repetitions": { "type": "integer" },
+          "lapses": { "type": "integer" },
+          "due_at": { "type": "string" },
+          "last_review_at": { "type": "string" },
+          "last_grade": { "type": "integer" },
+          "algorithm_version": { "type": "string" },
+          "total_reviews": { "type": "integer" },
+          "correct_reviews": { "type": "integer" },
+          "updated_at": { "type": "string" }
+        }
+      },
+      "review_log": {
+        "primary_key": "entry_id",
+        "fields": {
+          "entry_id": { "type": "string" },
+          "word_id": { "type": "string" },
+          "dataset_id": { "type": "string" },
+          "grade": { "type": "integer" },
+          "reviewed_at": { "type": "string" },
+          "prev_interval_days": { "type": "number" },
+          "next_interval_days": { "type": "number" },
+          "ease_before": { "type": "number" },
+          "ease_after": { "type": "number" },
+          "due_before": { "type": "string" },
+          "due_after": { "type": "string" },
+          "algorithm_version": { "type": "string" }
+        }
+      },
+      "progress_summary": {
+        "primary_key": "summary_id",
+        "fields": {
+          "summary_id": { "type": "string" },
+          "dataset_id": { "type": "string" },
+          "title": { "type": "string" },
+          "word_count": { "type": "integer" },
+          "learned_count": { "type": "integer" },
+          "due_count": { "type": "integer" },
+          "mastered_count": { "type": "integer" },
+          "total_reviews": { "type": "integer" },
+          "dataset_version": { "type": "string" },
+          "algorithm_version": { "type": "string" },
+          "last_updated": { "type": "string" }
+        }
+      }
+    }
+  },
+  "agent_tools": [
+    {
+      "tool_id": "search_words",
+      "name": "Search vocabulary words",
+      "description": "Search the vocabulary cards this user has mounted: five packaged demo words plus every imported Book Data Pack. Matches the query as a substring of the English word, English or Chinese meaning, or example sentences. Optional unit_key/book/unit narrow the result. Each result carries _dataset_id (package:default or a pack dataset id) and _origin (package or pack).",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "description": "Substring to look for, e.g. 'agree' or '同意'." },
+          "unit_key": { "type": "string", "description": "Optional unit id such as b01u01." },
+          "book": { "type": "integer", "minimum": 1, "maximum": 6 },
+          "unit": { "type": "integer", "minimum": 1, "maximum": 30 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": { "type": "object" },
+      "execution": {
+        "type": "static_query",
+        "dataset": "words",
+        "fields": ["word_id", "word", "ipa", "meaning", "meaning_zh", "example", "example_zh", "unit_key", "unit_label", "book", "unit", "index_global", "_dataset_id", "_origin"],
+        "match": ["word", "meaning", "meaning_zh", "example", "example_zh"]
+      },
+      "permissions": ["search"],
+      "timeout_ms": 5000
+    },
+    {
+      "tool_id": "get_word_detail",
+      "name": "Get one vocabulary card",
+      "description": "Return one vocabulary card by its word_id (for example U0306 or w0001). Searches the packaged demo and every imported Book Data Pack. Includes both languages, IPA, media paths, durations and the unit placement.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "word_id": { "type": "string", "description": "The card id, e.g. U0306." }
+        },
+        "required": ["word_id"],
+        "additionalProperties": false
+      },
+      "output_schema": { "type": "object" },
+      "execution": {
+        "type": "static_lookup",
+        "dataset": "words",
+        "key_field": "word_id"
+      },
+      "permissions": ["read"],
+      "timeout_ms": 5000
+    },
+    {
+      "tool_id": "get_course_progress",
+      "name": "Get vocabulary progress",
+      "description": "Return this user's aggregate vocabulary progress per mounted dataset (the demo and each imported Book): words learned, words due now, words mastered, total reviews, dataset and algorithm versions. Optional filter {\"field\":\"dataset_id\",\"op\":\"eq\",\"value\":\"vocab4k-book-1\"}. Data is per account and persists across sessions and pack re-imports.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "type": "object",
+            "description": "Optional single storage filter, usually dataset_id.",
+            "properties": {
+              "field": { "type": "string", "enum": ["dataset_id", "summary_id"] },
+              "op": { "type": "string", "enum": ["eq", "ne", "in"] },
+              "value": { "type": ["string", "array"], "items": { "type": "string" } }
+            },
+            "required": ["field", "op"],
+            "additionalProperties": false
+          },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 20 }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": { "type": "object" },
+      "execution": {
+        "type": "storage_query",
+        "collection": "progress_summary"
+      },
+      "permissions": ["read"],
+      "timeout_ms": 5000
+    },
+    {
+      "tool_id": "get_due_reviews",
+      "name": "Get due vocabulary reviews",
+      "description": "Return this user's vocabulary rows that are due for review, across the demo and every imported Book. Pass the storage filter for 'due now', using an ISO-8601 UTC timestamp: {\"field\":\"due_at\",\"op\":\"lte\",\"value\":\"2026-01-01T00:00:00Z\"}. Add dataset_id to restrict to one Book. Results include the word, dataset, unit, status, interval and due time.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "type": "object",
+            "description": "One storage filter, e.g. {\"field\":\"due_at\",\"op\":\"lte\",\"value\":\"<now ISO>\"}.",
+            "properties": {
+              "field": { "type": "string", "enum": ["due_at", "status", "unit_key", "word_id", "dataset_id", "interval_days"] },
+              "op": { "type": "string", "enum": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "contains", "starts_with", "is_null"] },
+              "value": { "type": ["string", "array"], "items": { "type": "string" } }
+            },
+            "required": ["field", "op"],
+            "additionalProperties": false
+          },
+          "order": {
+            "type": "object",
+            "properties": {
+              "field": { "type": "string", "enum": ["due_at", "interval_days", "word_id", "dataset_id"] },
+              "direction": { "type": "string", "enum": ["asc", "desc"] }
+            },
+            "required": ["field"],
+            "additionalProperties": false
+          },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
+          "offset": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": { "type": "object" },
+      "execution": {
+        "type": "storage_query",
+        "collection": "progress"
+      },
+      "permissions": ["search"],
+      "timeout_ms": 5000
+    }
+  ],
+  "contributions": {
+    "tools": [
+      {
+        "id": "vocabulary",
+        "label": "Vocabulary 4K",
+        "entry": "index.html",
+        "icon": "ui/icon.svg"
+      }
+    ]
+  }
+}

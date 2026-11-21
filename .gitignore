@@ -1,0 +1,11 @@
+# Generated course data is rebuilt from the read-only source package.
+extensions/vocab4k-ai/data/words.json
+extensions/vocab4k-ai/ui/media/
+extensions/vocab4k-ai/build/
+
+# Build and scratch output.
+dist/*.zip
+.tmp/
+__pycache__/
+*.pyc
+node_modules/
