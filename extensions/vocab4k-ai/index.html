@@ -10,6 +10,14 @@
     <script src="ui/session.js" defer></script>
     <script src="ui/store.js" defer></script>
     <script src="ui/media.js" defer></script>
+    <script src="ui/card_settings.js" defer></script>
+    <script src="ui/google_images.js" defer></script>
+    <script src="ui/word_images.js" defer></script>
+    <script src="ui/image_popup.js" defer></script>
+    <script src="ui/note_markdown.js" defer></script>
+    <script src="ui/favorites_model.js" defer></script>
+    <script src="ui/word_marks.js" defer></script>
+    <script src="ui/audio_queue.js" defer></script>
     <script src="ui/practice.js" defer></script>
     <script src="ui/app.js" defer></script>
   </head>
@@ -20,6 +28,15 @@
         <p id="meta" class="muted">Loading the course…</p>
       </div>
       <div class="head-actions">
+        <button
+          type="button"
+          id="settings-toggle"
+          class="settings-toggle"
+          aria-label="Card settings"
+          aria-expanded="false"
+          aria-controls="settings-panel"
+          title="Card settings"
+        ><span aria-hidden="true">⚙</span></button>
         <label class="check">
           <input type="checkbox" id="auto-audio" checked />
           <span>Auto audio</span>
@@ -28,10 +45,44 @@
       </div>
     </header>
 
+    <section id="settings-panel" class="settings-panel" aria-label="Card settings" hidden>
+      <h2 class="settings-title">Card settings</h2>
+      <div class="settings-grid">
+        <label>Word
+          <select id="word-visibility">
+            <option value="show">Show</option>
+            <option value="hide">Hide</option>
+          </select>
+        </label>
+        <label>Example
+          <select id="example-visibility">
+            <option value="show">Show</option>
+            <option value="hide">Hide</option>
+          </select>
+        </label>
+        <label>Chinese
+          <select id="chinese-visibility">
+            <option value="show">Show</option>
+            <option value="hide">Hide</option>
+          </select>
+        </label>
+        <label>Images
+          <select id="player-image">
+            <option value="hide">Hide</option>
+            <option value="show">Show</option>
+          </select>
+        </label>
+      </div>
+      <p class="muted small">These settings apply to Learn, Review and Favorites cards.</p>
+    </section>
+
     <nav class="tabs" role="tablist" aria-label="Vocabulary views">
       <button type="button" class="tab is-active" data-view="learn" role="tab" aria-selected="true">Learn</button>
       <button type="button" class="tab" data-view="review" role="tab" aria-selected="false">
         Review <span id="due-badge" class="badge">0</span>
+      </button>
+      <button type="button" class="tab" data-view="favorites" role="tab" aria-selected="false">
+        Favorites <span id="favorite-count" class="badge">0</span>
       </button>
       <button type="button" class="tab" data-view="progress" role="tab" aria-selected="false">Progress</button>
       <button type="button" class="tab" data-view="packs" role="tab" aria-selected="false">
@@ -65,6 +116,45 @@
             <button type="button" id="start-review" class="primary">Start review</button>
           </div>
           <div id="review-card"></div>
+        </div>
+      </section>
+
+      <section id="view-favorites" class="view" role="tabpanel" aria-label="Favorites" hidden>
+        <div class="favorites-page">
+          <aside class="favorites-browser">
+            <div class="fav-mode" role="group" aria-label="Group favorites">
+              <button type="button" class="fav-mode-button is-active" data-fav-group="stars" aria-pressed="true">By stars</button>
+              <button type="button" class="fav-mode-button" data-fav-group="tags" aria-pressed="false">By tags</button>
+            </div>
+            <div class="fav-filters">
+              <label>Sort
+                <select id="favorites-sort">
+                  <option value="stars_desc">Stars: high to low</option>
+                  <option value="stars_asc">Stars: low to high</option>
+                  <option value="word">Word A–Z</option>
+                </select>
+              </label>
+              <label>Stars
+                <select id="favorites-stars">
+                  <option value="0">All</option>
+                  <option value="5">5 stars</option>
+                  <option value="4">4 stars</option>
+                  <option value="3">3 stars</option>
+                  <option value="2">2 stars</option>
+                  <option value="1">1 star</option>
+                </select>
+              </label>
+              <label>Tag
+                <select id="favorites-tag">
+                  <option value="">All tags</option>
+                </select>
+              </label>
+            </div>
+            <button type="button" id="favorites-play" class="primary">Play this list</button>
+            <p id="favorites-caption" class="muted small"></p>
+            <div id="favorites-list" class="favorites-list" aria-label="Favorite words"></div>
+          </aside>
+          <div id="favorites-stage" class="stage favorites-stage"></div>
         </div>
       </section>
 
@@ -133,8 +223,54 @@
       </section>
     </main>
 
-    <audio id="audio-word" preload="metadata"></audio>
-    <audio id="audio-example" preload="metadata"></audio>
+    <section id="player-bar" class="player-bar" hidden aria-label="Vocabulary audio player">
+      <div class="player-meta">
+        <strong id="player-word" class="player-word"></strong>
+        <span id="player-type" class="pill"></span>
+        <span id="player-position" class="pill"></span>
+      </div>
+      <div class="player-timeline">
+        <input id="player-seek" type="range" min="0" max="0" step="0.05" value="0" aria-label="Seek audio" />
+        <span id="player-time" class="muted small"></span>
+      </div>
+      <div class="player-controls">
+        <button type="button" id="player-prev" class="ghost" aria-label="Previous word" title="Previous word">⏮</button>
+        <button type="button" id="player-toggle" class="primary" aria-label="Play" title="Play">▶</button>
+        <button type="button" id="player-next" class="ghost" aria-label="Next word" title="Next word">⏭</button>
+        <button type="button" id="player-stop" class="ghost" aria-label="Stop" title="Stop">⏹</button>
+        <label class="player-rate" title="Playback speed">
+          <span class="sr-only">Playback speed</span>
+          <select id="player-speed" aria-label="Playback speed">
+            <option value="0.6">0.6×</option>
+            <option value="0.8">0.8×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.2">1.2×</option>
+            <option value="1.4">1.4×</option>
+            <option value="1.6">1.6×</option>
+            <option value="1.8">1.8×</option>
+            <option value="2">2×</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <dialog id="tag-dialog" class="tag-dialog" aria-labelledby="tag-dialog-title">
+      <div class="tag-dialog-head">
+        <h2 id="tag-dialog-title">Tags for this word</h2>
+        <p id="tag-dialog-word" class="muted small"></p>
+      </div>
+      <div id="tag-dialog-tags" class="tag-picker" role="group" aria-label="Tags"></div>
+      <div class="row">
+        <input id="tag-new-input" type="text" maxlength="40" placeholder="New tag" aria-label="New tag name" />
+        <button type="button" id="tag-new-add" class="ghost">Add</button>
+      </div>
+      <div class="row dialog-actions">
+        <button type="button" id="tag-save" class="primary">Save tags</button>
+        <button type="button" id="tag-cancel" class="ghost">Cancel</button>
+      </div>
+    </dialog>
+
+    <audio id="audio-player" preload="metadata"></audio>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </body>
 </html>

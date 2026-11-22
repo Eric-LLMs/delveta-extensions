@@ -11,6 +11,8 @@ course Books are distributed separately as Data Packs and can be imported at run
 
 - card browsing by course, unit and due state;
 - spaced review with grades, intervals, ease and lapse tracking;
+- star ratings, favorites with user-created Tags, and per-word Markdown notes;
+- a Favorites list grouped by stars or Tags, with combined filters and list playback;
 - progress and review history stored per user and per extension;
 - audio playback, images and example sentences;
 - Agent context: the current card is handed to the Agent for the next turn;
@@ -27,6 +29,11 @@ host serves the package inside an isolated `ext://` frame and exposes the Bridge
 | `index.html` | entry document and view shell |
 | `ui/app.js` | application wiring and view routing |
 | `ui/store.js` | storage access and progress persistence |
+| `ui/word_marks.js` | stars, tags and notes persistence for `word_marks` |
+| `ui/word_images.js` | saved web images for one word in `word_images` |
+| `ui/image_popup.js` | in-plugin image popup; reads saved images before asking the host |
+| `ui/favorites_model.js` | filtering, sorting, grouping and playback order |
+| `ui/note_markdown.js` | safe Markdown rendering for word notes |
 | `ui/scheduler.js` | spaced-review scheduling |
 | `ui/session.js` | review session state |
 | `ui/practice.js` | practice flow |
@@ -34,7 +41,7 @@ host serves the package inside an isolated `ext://` frame and exposes the Bridge
 | `ui/app.css`, `ui/icon.svg` | presentation |
 | `data/words.json` | five packaged demo cards |
 | `ui/media/` | demo media referenced by those cards |
-| `tests/` | scheduler tests |
+| `tests/` | scheduler, audio, card, favorites and note tests |
 | `tools/convert_course.py` | rebuilds demo data, media and the six Data Packs |
 
 ## Data model
@@ -47,14 +54,26 @@ Storage collections:
 
 - `progress` — one scheduling row per `word_id` and dataset;
 - `review_log` — one row per graded review;
-- `progress_summary` — per-dataset aggregates.
+- `progress_summary` — per-dataset aggregates;
+- `word_marks` — one row per rated, tagged or annotated word: stars (0–5), tags and a
+  Markdown note. A word is a favorite while it has at least one star;
+- `word_images` — one row per saved web image, keyed by the image itself, with the card
+  position and the search offset it came from. A word keeps at most three saved images;
+  saving a fourth replaces a random older one. The popup shows saved images first and
+  asks the host only to fill the remaining slots; Try again shows a fresh set that is
+  discarded unless saved. The Images setting in the card settings popover draws those
+  saved images on the card itself when it is Show, in one row after the packaged
+  illustration; Hide keeps only the packaged illustration. The popover opens from the
+  small gear in the header and also holds the Word, Example and Chinese settings.
 
-Progress is keyed by `dataset_id` plus word id. Re-importing or deleting a Data Pack does
-not delete review history; importing the same `dataset_id` relinks it.
+Progress and word marks are keyed by `dataset_id` plus word id. Re-importing or deleting
+a Data Pack does not delete review history or marks; importing the same `dataset_id`
+relinks both. A word’s tags and note are kept when its stars are cleared.
 
 ## Permissions
 
-`storage.read`, `storage.write`, `agent.invoke`, `datapacks.read`, `datapacks.write`.
+`storage.read`, `storage.write`, `agent.invoke`, `datapacks.read`, `datapacks.write`,
+`external_links`, `images.search`.
 
 Installing grants nothing; the user grants these and enables the extension.
 

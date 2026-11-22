@@ -40,8 +40,8 @@
     return href;
   }
 
-  async function loadAudio(audio, path) {
-    if (audio.dataset.assetPath === path && audio.getAttribute("src")) return audio.src;
+  async function loadAudio(audio, path, force) {
+    if (!force && audio.dataset.assetPath === path && audio.getAttribute("src")) return audio.src;
     var href = await url(path);
     audio.dataset.assetPath = path;
     audio.src = href;
@@ -57,9 +57,10 @@
     } catch (err) {
       if (err && err.name === "NotAllowedError") return false;
       // One retry with a fresh token; a stale document token is the usual cause.
+      // `force` is required: the element still holds the failed src and assetPath.
       try {
         invalidate(path);
-        await loadAudio(audio, path);
+        await loadAudio(audio, path, true);
         await audio.play();
         return true;
       } catch (retryErr) {

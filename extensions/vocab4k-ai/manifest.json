@@ -4,12 +4,14 @@
   "host_api_version": "1.0",
   "id": "vocab4k-ai",
   "name": "Vocabulary 4K",
-  "version": "1.1.0",
+  "version": "1.5.9",
   "entry": "index.html",
   "permissions": [
     "storage.read",
     "storage.write",
     "agent.invoke",
+    "external_links",
+    "images.search",
     "datapacks.read",
     "datapacks.write"
   ],
@@ -106,6 +108,46 @@
           "dataset_version": { "type": "string" },
           "algorithm_version": { "type": "string" },
           "last_updated": { "type": "string" }
+        }
+      },
+      "settings": {
+        "primary_key": "setting_id",
+        "fields": {
+          "setting_id": { "type": "string" },
+          "word_visibility": { "type": "string" },
+          "example_visibility": { "type": "string" },
+          "chinese_visibility": { "type": "string" },
+          "image_visibility": { "type": "string" },
+          "updated_at": { "type": "string" }
+        }
+      },
+      "word_marks": {
+        "primary_key": "word_key",
+        "fields": {
+          "word_key": { "type": "string" },
+          "dataset_id": { "type": "string" },
+          "word_id": { "type": "string" },
+          "word": { "type": "string" },
+          "stars": { "type": "integer" },
+          "tags": { "type": "array" },
+          "note_md": { "type": "string" },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" }
+        }
+      },
+      "word_images": {
+        "primary_key": "image_key",
+        "indexes": [["word_key"]],
+        "fields": {
+          "image_key": { "type": "string" },
+          "word_key": { "type": "string" },
+          "word": { "type": "string" },
+          "index": { "type": "integer" },
+          "mime": { "type": "string" },
+          "data_url": { "type": "string" },
+          "source_url": { "type": "string" },
+          "search_offset": { "type": "integer" },
+          "saved_at": { "type": "string" }
         }
       }
     }

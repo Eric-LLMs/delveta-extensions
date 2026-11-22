@@ -45,8 +45,8 @@ ALLOWED_SUFFIXES = frozenset(
 ALLOWED_HOST_PERMISSIONS = frozenset(
     {
         "user.context", "config.read", "config.write", "storage.read", "storage.write",
-        "media.read", "ai.chat", "agent.invoke", "ui.host",
-        "datapacks.read", "datapacks.write",
+        "media.read", "ai.chat", "agent.invoke", "external_links", "images.search",
+        "ui.host", "datapacks.read", "datapacks.write",
     }
 )
 ALLOWED_TOOL_PERMISSIONS = frozenset({"read", "search", "write"})
