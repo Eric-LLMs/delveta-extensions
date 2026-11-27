@@ -102,7 +102,7 @@ python scripts/package_extension.py --project vocab4k-ai
 Output:
 
 ```text
-dist/vocab4k-ai/vocab4k-ai-1.1.0.zip
+dist/vocab4k-ai/vocab4k-ai-1.5.9.zip
 dist/vocab4k-ai/packs/vocab4k-book-1.zip … vocab4k-book-6.zip
 ```
 
@@ -115,10 +115,16 @@ python scripts/validate_datapack.py dist/vocab4k-ai/packs/vocab4k-book-1.zip \
 
 ## Install
 
-1. Import `dist/vocab4k-ai/vocab4k-ai-1.1.0.zip` from **More → Extensions**.
-2. Grant the five permissions and enable the extension.
-3. Open Vocabulary 4K from the Extensions surface.
-4. Import Book Data Packs from the extension's pack manager.
+1. Import `dist/vocab4k-ai/vocab4k-ai-<version>.zip` from **More → Extensions**.
+   The card shows **Needs approval**. Importing alone installs the package; it does not
+   activate it and it will not appear under **Agents**.
+2. Click **Grant permissions** and approve every permission in the manifest.
+3. Click **Enable**. The badge changes to **Enabled**.
+4. Click **Open** (or open it from **Agents → Extensions**).
+5. Import the Book Data Packs from the extension's pack manager.
+
+Only enabled extensions are openable and listed in Agents. The install package includes
+five demo cards; the six Books arrive through Data Packs.
 
 ## Compatibility
 

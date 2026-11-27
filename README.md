@@ -17,6 +17,18 @@ Changing or releasing one project never touches another.
 `id` declared in its manifest. See
 [Repository Guide](docs/REPOSITORY_GUIDE.md#project-slug-and-runtime-identity).
 
+> **Importing is not the same as enabling.** An imported package is only installed. It
+> stays inactive, does not appear under **Agents → Extensions**, and cannot be opened
+> until the user completes this flow:
+>
+> **Import → Grant permissions → Enable → Open**
+>
+> In **More → Extensions**, an imported package shows **Needs approval** and a
+> **Grant permissions** button. After approval, click **Enable**; the Agents panel and
+> contributed Tools shortcuts only list enabled extensions. If Agents says
+> "No enabled extensions", the package is installed but still waiting for approval or
+> enablement.
+
 ## Artifacts
 
 | Artifact | Contains | Built into | Lifecycle |
@@ -49,11 +61,19 @@ project are preserved, and no other project's files are read or written.
 ## Install
 
 1. Open the Delveta desktop **More → Extensions** surface.
-2. Import `dist/<slug>/<slug>-<version>.zip`.
-3. Grant the permissions the manifest declares, then enable the extension.
-4. Open it from the Extensions surface, or use the shortcut it contributes.
+2. Import `dist/<slug>/<slug>-<version>.zip`. The card appears as **Needs approval**.
+3. Click **Grant permissions** and approve the permissions the manifest declares.
+4. Click **Enable**. The badge changes to **Enabled**.
+5. Click **Open**, or use the shortcut the extension contributes under **Agents** / **Tools**.
 
-Installing grants nothing. An update keeps grants, Storage and imported Data Packs.
+Installing grants nothing and does not activate the extension. Only after steps 3 and 4
+does it appear in **Agents → Extensions** and become openable. An update keeps grants,
+Storage and imported Data Packs.
+
+The install package contains code, UI and a small demo dataset. Full course content is
+distributed separately as Data Packs: import the pack ZIPs from the extension's pack
+manager after enabling it. Without Data Packs the extension still opens, but shows only
+the demo data.
 
 ## Documentation
 
