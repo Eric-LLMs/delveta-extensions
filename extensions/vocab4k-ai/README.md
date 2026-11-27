@@ -102,7 +102,7 @@ python scripts/package_extension.py --project vocab4k-ai
 Output:
 
 ```text
-dist/vocab4k-ai/vocab4k-ai-1.5.9.zip
+dist/vocab4k-ai/vocab4k-ai-1.6.0.zip
 dist/vocab4k-ai/packs/vocab4k-book-1.zip … vocab4k-book-6.zip
 ```
 

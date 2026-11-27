@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.0
+
+- runs from a package installed on the user's computer: the UI, business logic,
+  packaged media and demo dataset are loaded from the local folder;
+- web image search is performed on the client, so the query and the returned images
+  stay on this machine and the extension no longer calls the API image endpoint;
+- favorites, progress and saved images remain in the extension's account storage, so
+  they still sync across devices and the package can be replaced without losing data;
+- course Data Packs are unchanged: they remain account-owned data and are read through
+  the host.
+
 ## 1.5.9
 
 - card settings move out of the sidebar into a popover behind a small gear in the
