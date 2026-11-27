@@ -137,6 +137,7 @@ the `ext://` origin and the model-visible tool names all derive from this value.
 | `storage.write` | storage `put` / `delete` (Bridge, REST, write executors) |
 | `datapacks.read` | listing Data Packs, and mounting imported packs in static executors |
 | `datapacks.write` | importing and deleting Data Packs |
+| `local_data.read` | `delveta.localData.*` and the per-extension `__localdata/<grant_id>/<path>` URL namespace. A grant is created only by the desktop's native picker and is stored per computer; reads are confined to the granted folder. |
 | `agent.invoke` | `delveta.agent.setContext` and `POST /api/extensions/{id}/agent/context` |
 | `config.read`, `config.write`, `user.context`, `media.read`, `ai.chat`, `ui.host` | reserved vocabulary; accepted and grantable, but no Phase 1 host API is gated by them |
 
@@ -203,11 +204,17 @@ Never bundle or ship your own copy of the SDK.
 | `delveta.datapacks.import(file, {transferId, onProgress, signal, timeoutMs})` | Sends the `File` to the host and resolves with the import response |
 | `delveta.datapacks.cancel(transferId)` | Stops waiting for an import on the client; see the Data Pack guide |
 | `delveta.datapacks.remove(packId)` | Deletes one pack's row and files |
+| `delveta.localData.list()` | `[{grant_id, label, created_at, available}]`; grants for this extension on this computer, never an absolute path |
+| `delveta.localData.pickDirectory()` | Opens the native folder picker; resolves with a grant or `null` when cancelled (5 min timeout) |
+| `delveta.localData.files(grantId, relative?)` | One directory level under the grant: `[{name, type: "dir"|"file", size?}]`; symlinks are skipped |
+| `delveta.localData.revoke(grantId)` | Forgets one grant for this extension; the files stay on disk |
+| `delveta.localData.url(grantId, relative)` | Same-origin `__localdata` URL; no token, and the host re-checks the session permission on every read |
 
 Bridge errors reject with an `Error` whose `code` is one of `UNKNOWN_METHOD`,
 `INVALID_COLLECTION`, `INVALID_KEY`, `INVALID_PATHS`, `INVALID_CONTEXT`,
 `CONTEXT_TOO_LARGE`, `NO_SESSION`, `INVALID_FILE`, `INVALID_PACK_ID`, `TRANSFER_BUSY`,
-`CANCELLED`, `NETWORK_ERROR`, `HOST_ERROR`, or an HTTP-shaped `HTTP_<status>`.
+`CANCELLED`, `GRANT_NOT_FOUND`, `INVALID_GRANT`, `NETWORK_ERROR`, `HOST_ERROR`, or an
+HTTP-shaped `HTTP_<status>`.
 
 ### Storage row shape
 

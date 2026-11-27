@@ -11,7 +11,7 @@ Changing or releasing one project never touches another.
 
 | Project | Purpose | Version | Status | Directory | Download |
 | --- | --- | --- | --- | --- | --- |
-| Vocabulary 4K (`vocab4k-ai`) | Vocabulary study workspace with spaced review, built-in demo cards, and six courses delivered as Data Packs | 1.6.0 | stable | [extensions/vocab4k-ai](extensions/vocab4k-ai/) | [vocab4k-ai-1.6.0.zip](https://github.com/Eric-LLMs/delveta-extensions/releases/download/v1.6.0/vocab4k-ai-1.6.0.zip) |
+| Vocabulary 4K (`vocab4k-ai`) | Vocabulary study workspace with spaced review, built-in demo cards, and six courses delivered as Data Packs | 1.7.0 | stable | [extensions/vocab4k-ai](extensions/vocab4k-ai/) | [vocab4k-ai-1.7.0.zip](https://github.com/Eric-LLMs/delveta-extensions/releases/download/v1.7.0/vocab4k-ai-1.7.0.zip) |
 
 `vocab4k-ai` is the folder name used for selection; the installed identity is the
 `id` declared in its manifest. See
@@ -55,13 +55,16 @@ python scripts/package_extension.py --project vocab4k-ai
 - an unknown slug fails and lists the valid ones;
 - `--all` is an explicit batch mode and cannot be combined with `--out` or `--report`.
 
-The package lands at `dist/vocab4k-ai/vocab4k-ai-1.6.0.zip`. Older versions of the same
+The package lands at `dist/vocab4k-ai/vocab4k-ai-1.7.0.zip`. Older versions of the same
 project are preserved, and no other project's files are read or written.
 
 ## Install
 
 1. Open the Delveta desktop **More → Extensions** surface.
-2. Import `dist/<slug>/<slug>-<version>.zip`. The card appears as **Needs approval**.
+2. Choose **Choose ZIP** and pick `dist/<slug>/<slug>-<version>.zip` (or **Choose folder**
+   while developing). The desktop installs the package on this computer and registers
+   only its manifest metadata with the account; the archive is not uploaded. The card
+   appears as **Needs approval**.
 3. Click **Grant permissions** and approve the permissions the manifest declares.
 4. Click **Enable**. The badge changes to **Enabled**.
 5. Click **Open**, or use the shortcut the extension contributes under **Agents** / **Tools**.
@@ -74,6 +77,13 @@ The install package contains code, UI and a small demo dataset. Full course cont
 distributed separately as Data Packs: import the pack ZIPs from the extension's pack
 manager after enabling it. Without Data Packs the extension still opens, but shows only
 the demo data.
+
+A package that declares `local_data.read` can also read a course folder you keep on
+this computer. In the extension's settings, **Choose folder** opens the native picker;
+the desktop stores the grant for this computer and serves the folder through the
+extension's own origin. The word database, images and audio stay on the device, while
+favourites and progress still use the account. A new computer has no grant, so the
+folder must be chosen again there.
 
 ## Documentation
 

@@ -10,6 +10,7 @@
     <script src="ui/session.js" defer></script>
     <script src="ui/store.js" defer></script>
     <script src="ui/media.js" defer></script>
+    <script src="ui/local_data.js" defer></script>
     <script src="ui/card_settings.js" defer></script>
     <script src="ui/google_images.js" defer></script>
     <script src="ui/word_images.js" defer></script>
@@ -45,7 +46,7 @@
       </div>
     </header>
 
-    <section id="settings-panel" class="settings-panel" aria-label="Card settings" hidden>
+    <section id="settings-panel" class="settings-panel" aria-label="Settings" hidden>
       <h2 class="settings-title">Card settings</h2>
       <div class="settings-grid">
         <label>Word
@@ -74,6 +75,24 @@
         </label>
       </div>
       <p class="muted small">These settings apply to Learn, Review and Favorites cards.</p>
+
+      <div class="settings-section">
+        <h2 class="settings-title">Local data folder</h2>
+        <p class="muted small">
+          Read this course from a folder on this computer. The word database, images and
+          audio stay on this device; only your favourites and progress use your account.
+        </p>
+        <p id="local-data-folder" class="local-data-folder">No folder selected.</p>
+        <p id="local-data-status" class="status" role="status"></p>
+        <div class="row">
+          <button type="button" id="local-data-choose" class="primary">Choose folder…</button>
+          <button type="button" id="local-data-forget" class="ghost danger" hidden>Forget folder</button>
+        </div>
+        <p class="muted small">
+          The folder must contain a data pack (a <code>datapack.json</code> with its word
+          database and media), or contain the pack folders.
+        </p>
+      </div>
     </section>
 
     <nav class="tabs" role="tablist" aria-label="Vocabulary views">

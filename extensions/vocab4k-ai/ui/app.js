@@ -56,6 +56,8 @@
     summaries: new Map(),
     packErrors: new Map(),
     packList: [],
+    localPacks: [],
+    localErrors: new Map(),
     importBefore: null,
     marksLoaded: false,
     favoritesGroup: "stars",
@@ -375,6 +377,143 @@
     });
   }
 
+  // ── local course folders ──────────────────────────────────────────────────
+
+  function localErrorText(err) {
+    if (!err) return "unknown error";
+    if (err.code === "PERMISSION_DENIED") {
+      return "the Local data permission is not granted for this extension";
+    }
+    if (err.code === "UNSUPPORTED") return "this app version cannot read local folders";
+    return err.message || String(err);
+  }
+
+  function setLocalStatus(text, kind) {
+    var node = $("local-data-status");
+    if (!node) return;
+    node.className = "status" + (kind ? " " + kind : "");
+    setText(node, text || "");
+  }
+
+  function renderLocalFolder(grant, missing) {
+    var node = $("local-data-folder");
+    var forget = $("local-data-forget");
+    if (!node) return;
+    node.classList.toggle("is-missing", Boolean(missing));
+    if (grant) {
+      setText(node, "Folder: " + grant.label);
+      if (forget) forget.hidden = false;
+    } else if (missing) {
+      setText(node, "Folder unavailable on this computer");
+      if (forget) forget.hidden = false;
+    } else {
+      setText(node, "No folder selected");
+      if (forget) forget.hidden = true;
+    }
+  }
+
+  // Local packs load before imported server packs: a local folder is the user's own
+  // copy, and addSource() keeps the first source for a dataset id. Progress keys off
+  // dataset_id, so the same folder on another computer reconnects to the same history.
+  async function loadLocalData() {
+    state.localPacks = [];
+    state.localErrors = new Map();
+    var choose = $("local-data-choose");
+    renderLocalFolder(null, false);
+    if (!window.VocabLocalData || !VocabLocalData.supported()) {
+      if (choose) choose.disabled = true;
+      setLocalStatus("This app version cannot read folders on this computer.", "err");
+      return;
+    }
+    var grantId = VocabLocalData.savedGrantId();
+    var list = [];
+    try {
+      list = await VocabLocalData.grants();
+    } catch (err) {
+      setLocalStatus("Local folders are unavailable: " + localErrorText(err), "err");
+      return;
+    }
+    if (!grantId) {
+      setLocalStatus("No local folder selected. The demo and imported books still work.", "");
+      return;
+    }
+    var grant = list.filter(function (row) { return row.grant_id === grantId; })[0] || null;
+    if (!grant) {
+      renderLocalFolder(null, true);
+      setLocalStatus("Choose your data folder again on this computer.", "err");
+      return;
+    }
+    renderLocalFolder(grant, false);
+    if (!grant.available) {
+      setLocalStatus("The folder cannot be read right now. Reconnect it and try again.", "err");
+      return;
+    }
+    try {
+      var packs = await VocabLocalData.discover(grantId);
+      state.localPacks = packs;
+      if (!packs.length) {
+        setLocalStatus("No data pack (datapack.json) was found in this folder.", "err");
+        return;
+      }
+      for (var index = 0; index < packs.length; index += 1) {
+        var pack = packs[index];
+        try {
+          var loaded = await VocabLocalData.loadDataset(grantId, pack);
+          if (!addSource(loaded.dataset, loaded.meta)) {
+            state.localErrors.set(pack.dataset_id, "another mounted folder already provides this dataset");
+          }
+        } catch (err) {
+          state.localErrors.set(pack.dataset_id, localErrorText(err));
+        }
+      }
+      var failed = state.localErrors.size;
+      setLocalStatus(
+        packs.length + " local pack" + (packs.length === 1 ? "" : "s") +
+          (failed ? " · " + failed + " could not be read" : " · read from this computer"),
+        failed ? "err" : "ok"
+      );
+    } catch (err) {
+      setLocalStatus("Could not read the folder: " + localErrorText(err), "err");
+    }
+  }
+
+  async function chooseLocalFolder() {
+    if (!window.VocabLocalData || !VocabLocalData.supported()) return;
+    var button = $("local-data-choose");
+    if (button) button.disabled = true;
+    setLocalStatus("Choose the folder that holds your vocabulary data…", "");
+    try {
+      var grant = await VocabLocalData.chooseFolder();
+      if (!grant) {
+        setLocalStatus("No folder was selected.", "");
+        return;
+      }
+      await reloadMountedData();
+      toast("Local folder connected.");
+    } catch (err) {
+      setLocalStatus("Could not use that folder: " + localErrorText(err), "err");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function forgetLocalFolder() {
+    if (!window.VocabLocalData || !VocabLocalData.supported()) return;
+    var grantId = VocabLocalData.savedGrantId();
+    var ok = window.confirm(
+      "Forget this local data folder?\n\nThe files stay on this computer; the extension " +
+      "stops reading them. Your favourites and progress are kept."
+    );
+    if (!ok) return;
+    try {
+      await VocabLocalData.forget(grantId);
+      await reloadMountedData();
+      toast("Local folder forgotten.");
+    } catch (err) {
+      setLocalStatus("Could not forget the folder: " + localErrorText(err), "err");
+    }
+  }
+
   async function loadPacks() {
     state.packErrors = new Map();
     if (!window.delveta || !delveta.datapacks) {
@@ -435,6 +574,7 @@
     var keepSource = state.sourceId;
     await resetSources();
     await loadDemo();
+    await loadLocalData();
     await loadPacks();
     buildSelectors();
     var unit = keepUnit ? state.unitsById.get(keepUnit) : null;
@@ -2468,6 +2608,32 @@
       ]),
     ]));
 
+    state.localPacks.forEach(function (pack) {
+      var error = state.localErrors.get(pack.dataset_id);
+      var source = state.bySource.get(pack.dataset_id);
+      var detail = [
+        pack.dataset_id,
+        (pack.record_count || 0) + " words",
+        "schema v" + (pack.schema_version || 1),
+        "v" + pack.version,
+        "read from this computer",
+      ].join(" · ");
+      listBox.appendChild(h("div", { class: "pack-row is-local" }, [
+        h("div", { class: "pack-main" }, [
+          h("strong", { text: pack.title || pack.dataset_id }),
+          h("span", { class: "muted", text: detail }),
+          source ? null : h("span", { class: "muted small", text: "Not mounted" + (error ? ": " + error : "") }),
+        ]),
+        h("button", {
+          type: "button",
+          class: "ghost",
+          text: "Folder…",
+          title: "Open the local data settings",
+          onclick: function () { setSettingsOpen(true); },
+        }),
+      ]));
+    });
+
     state.packList.forEach(function (pack) {
       var source = state.bySource.get(pack.dataset_id);
       var error = state.packErrors.get(pack.dataset_id);
@@ -2720,6 +2886,8 @@
       importPack(file);
     });
     $("pack-recheck").addEventListener("click", recheckImport);
+    $("local-data-choose").addEventListener("click", chooseLocalFolder);
+    $("local-data-forget").addEventListener("click", forgetLocalFolder);
 
     document.querySelectorAll(".fav-mode-button").forEach(function (button) {
       button.addEventListener("click", function () {
@@ -2817,6 +2985,7 @@
     setMeta("Loading the course…");
     try {
       await loadDemo();
+      await loadLocalData();
       await loadPacks();
     } catch (err) {
       return;

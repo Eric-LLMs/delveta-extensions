@@ -120,6 +120,17 @@ button:disabled { opacity: 0.5; cursor: default; }
   display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted);
 }
 .settings-panel p { margin-top: 12px; }
+.settings-section {
+  margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line);
+}
+.settings-panel .local-data-folder {
+  margin-top: 10px; padding: 8px 10px;
+  font-size: 13px; color: var(--text);
+  background: var(--bg, rgba(120, 140, 170, 0.08));
+  border: 1px solid var(--line); border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.settings-panel .local-data-folder.is-missing { color: var(--bad); }
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .pill {
   font-size: 12px; padding: 3px 10px; border-radius: 999px;

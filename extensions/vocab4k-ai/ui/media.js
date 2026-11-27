@@ -17,7 +17,14 @@
     return null;
   }
 
+  // Local folders are addressed by an absolute ext:// URL the host already guards;
+  // signing does not apply to them (there is no server-side package to sign).
+  function isAbsolute(path) {
+    return /^[a-z][a-z0-9+.-]*:/i.test(String(path || ""));
+  }
+
   async function url(path) {
+    if (isAbsolute(path)) return path;
     var hit = cache.get(path);
     if (hit && Date.now() - hit.at < TTL_MS) return hit.url;
     var signed = await delveta.assets.sign([path]);
@@ -70,7 +77,7 @@
   }
 
   async function loadDataset(path) {
-    var href = await url(path);
+    var href = await url(path); // absolute local URLs are returned unchanged
     var response = await fetch(href, { credentials: "omit" });
     if (!response.ok) throw new Error("dataset fetch failed: HTTP " + response.status);
     return response.json();

@@ -4,7 +4,7 @@
   "host_api_version": "1.0",
   "id": "vocab4k-ai",
   "name": "Vocabulary 4K",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "entry": "index.html",
   "permissions": [
     "storage.read",
@@ -13,7 +13,8 @@
     "external_links",
     "images.search",
     "datapacks.read",
-    "datapacks.write"
+    "datapacks.write",
+    "local_data.read"
   ],
   "assets": {
     "media_root": "ui/media"
@@ -26,30 +27,70 @@
       "schema_version": 1,
       "primary_key": "word_id",
       "fields": {
-        "word_id": { "type": "string" },
-        "uid": { "type": "string" },
-        "book": { "type": "integer" },
-        "unit": { "type": "integer" },
-        "unit_key": { "type": "string" },
-        "unit_label": { "type": "string" },
-        "index_in_unit": { "type": "integer" },
-        "index_global": { "type": "integer" },
-        "word": { "type": "string" },
-        "ipa": { "type": "string" },
-        "meaning": { "type": "string" },
-        "meaning_zh": { "type": "string" },
-        "example": { "type": "string" },
-        "example_zh": { "type": "string" },
-        "image": { "type": "string" },
-        "audio_word": { "type": "string" },
-        "audio_example": { "type": "string" },
-        "duration_word": { "type": "number" },
-        "duration_example": { "type": "number" }
+        "word_id": {
+          "type": "string"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "book": {
+          "type": "integer"
+        },
+        "unit": {
+          "type": "integer"
+        },
+        "unit_key": {
+          "type": "string"
+        },
+        "unit_label": {
+          "type": "string"
+        },
+        "index_in_unit": {
+          "type": "integer"
+        },
+        "index_global": {
+          "type": "integer"
+        },
+        "word": {
+          "type": "string"
+        },
+        "ipa": {
+          "type": "string"
+        },
+        "meaning": {
+          "type": "string"
+        },
+        "meaning_zh": {
+          "type": "string"
+        },
+        "example": {
+          "type": "string"
+        },
+        "example_zh": {
+          "type": "string"
+        },
+        "image": {
+          "type": "string"
+        },
+        "audio_word": {
+          "type": "string"
+        },
+        "audio_example": {
+          "type": "string"
+        },
+        "duration_word": {
+          "type": "number"
+        },
+        "duration_example": {
+          "type": "number"
+        }
       },
       "default": "data/words.json",
       "packs": {
         "enabled": true,
-        "schema_versions": [1]
+        "schema_versions": [
+          1
+        ]
       }
     }
   },
@@ -58,96 +99,228 @@
       "progress": {
         "primary_key": "word_id",
         "fields": {
-          "word_id": { "type": "string" },
-          "dataset_id": { "type": "string" },
-          "word": { "type": "string" },
-          "book": { "type": "integer" },
-          "unit_key": { "type": "string" },
-          "status": { "type": "string" },
-          "ease": { "type": "number" },
-          "interval_days": { "type": "number" },
-          "repetitions": { "type": "integer" },
-          "lapses": { "type": "integer" },
-          "due_at": { "type": "string" },
-          "last_review_at": { "type": "string" },
-          "last_grade": { "type": "integer" },
-          "algorithm_version": { "type": "string" },
-          "total_reviews": { "type": "integer" },
-          "correct_reviews": { "type": "integer" },
-          "updated_at": { "type": "string" }
+          "word_id": {
+            "type": "string"
+          },
+          "dataset_id": {
+            "type": "string"
+          },
+          "word": {
+            "type": "string"
+          },
+          "book": {
+            "type": "integer"
+          },
+          "unit_key": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "ease": {
+            "type": "number"
+          },
+          "interval_days": {
+            "type": "number"
+          },
+          "repetitions": {
+            "type": "integer"
+          },
+          "lapses": {
+            "type": "integer"
+          },
+          "due_at": {
+            "type": "string"
+          },
+          "last_review_at": {
+            "type": "string"
+          },
+          "last_grade": {
+            "type": "integer"
+          },
+          "algorithm_version": {
+            "type": "string"
+          },
+          "total_reviews": {
+            "type": "integer"
+          },
+          "correct_reviews": {
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "string"
+          }
         }
       },
       "review_log": {
         "primary_key": "entry_id",
         "fields": {
-          "entry_id": { "type": "string" },
-          "word_id": { "type": "string" },
-          "dataset_id": { "type": "string" },
-          "grade": { "type": "integer" },
-          "reviewed_at": { "type": "string" },
-          "prev_interval_days": { "type": "number" },
-          "next_interval_days": { "type": "number" },
-          "ease_before": { "type": "number" },
-          "ease_after": { "type": "number" },
-          "due_before": { "type": "string" },
-          "due_after": { "type": "string" },
-          "algorithm_version": { "type": "string" }
+          "entry_id": {
+            "type": "string"
+          },
+          "word_id": {
+            "type": "string"
+          },
+          "dataset_id": {
+            "type": "string"
+          },
+          "grade": {
+            "type": "integer"
+          },
+          "reviewed_at": {
+            "type": "string"
+          },
+          "prev_interval_days": {
+            "type": "number"
+          },
+          "next_interval_days": {
+            "type": "number"
+          },
+          "ease_before": {
+            "type": "number"
+          },
+          "ease_after": {
+            "type": "number"
+          },
+          "due_before": {
+            "type": "string"
+          },
+          "due_after": {
+            "type": "string"
+          },
+          "algorithm_version": {
+            "type": "string"
+          }
         }
       },
       "progress_summary": {
         "primary_key": "summary_id",
         "fields": {
-          "summary_id": { "type": "string" },
-          "dataset_id": { "type": "string" },
-          "title": { "type": "string" },
-          "word_count": { "type": "integer" },
-          "learned_count": { "type": "integer" },
-          "due_count": { "type": "integer" },
-          "mastered_count": { "type": "integer" },
-          "total_reviews": { "type": "integer" },
-          "dataset_version": { "type": "string" },
-          "algorithm_version": { "type": "string" },
-          "last_updated": { "type": "string" }
+          "summary_id": {
+            "type": "string"
+          },
+          "dataset_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "word_count": {
+            "type": "integer"
+          },
+          "learned_count": {
+            "type": "integer"
+          },
+          "due_count": {
+            "type": "integer"
+          },
+          "mastered_count": {
+            "type": "integer"
+          },
+          "total_reviews": {
+            "type": "integer"
+          },
+          "dataset_version": {
+            "type": "string"
+          },
+          "algorithm_version": {
+            "type": "string"
+          },
+          "last_updated": {
+            "type": "string"
+          }
         }
       },
       "settings": {
         "primary_key": "setting_id",
         "fields": {
-          "setting_id": { "type": "string" },
-          "word_visibility": { "type": "string" },
-          "example_visibility": { "type": "string" },
-          "chinese_visibility": { "type": "string" },
-          "image_visibility": { "type": "string" },
-          "updated_at": { "type": "string" }
+          "setting_id": {
+            "type": "string"
+          },
+          "word_visibility": {
+            "type": "string"
+          },
+          "example_visibility": {
+            "type": "string"
+          },
+          "chinese_visibility": {
+            "type": "string"
+          },
+          "image_visibility": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
         }
       },
       "word_marks": {
         "primary_key": "word_key",
         "fields": {
-          "word_key": { "type": "string" },
-          "dataset_id": { "type": "string" },
-          "word_id": { "type": "string" },
-          "word": { "type": "string" },
-          "stars": { "type": "integer" },
-          "tags": { "type": "array" },
-          "note_md": { "type": "string" },
-          "created_at": { "type": "string" },
-          "updated_at": { "type": "string" }
+          "word_key": {
+            "type": "string"
+          },
+          "dataset_id": {
+            "type": "string"
+          },
+          "word_id": {
+            "type": "string"
+          },
+          "word": {
+            "type": "string"
+          },
+          "stars": {
+            "type": "integer"
+          },
+          "tags": {
+            "type": "array"
+          },
+          "note_md": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
         }
       },
       "word_images": {
         "primary_key": "image_key",
-        "indexes": [["word_key"]],
+        "indexes": [
+          [
+            "word_key"
+          ]
+        ],
         "fields": {
-          "image_key": { "type": "string" },
-          "word_key": { "type": "string" },
-          "word": { "type": "string" },
-          "index": { "type": "integer" },
-          "mime": { "type": "string" },
-          "data_url": { "type": "string" },
-          "source_url": { "type": "string" },
-          "search_offset": { "type": "integer" },
-          "saved_at": { "type": "string" }
+          "image_key": {
+            "type": "string"
+          },
+          "word_key": {
+            "type": "string"
+          },
+          "word": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "data_url": {
+            "type": "string"
+          },
+          "source_url": {
+            "type": "string"
+          },
+          "search_offset": {
+            "type": "integer"
+          },
+          "saved_at": {
+            "type": "string"
+          }
         }
       }
     }
@@ -160,22 +333,65 @@
       "input_schema": {
         "type": "object",
         "properties": {
-          "query": { "type": "string", "description": "Substring to look for, e.g. 'agree' or '同意'." },
-          "unit_key": { "type": "string", "description": "Optional unit id such as b01u01." },
-          "book": { "type": "integer", "minimum": 1, "maximum": 6 },
-          "unit": { "type": "integer", "minimum": 1, "maximum": 30 },
-          "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
+          "query": {
+            "type": "string",
+            "description": "Substring to look for, e.g. 'agree' or '同意'."
+          },
+          "unit_key": {
+            "type": "string",
+            "description": "Optional unit id such as b01u01."
+          },
+          "book": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          },
+          "unit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
         },
         "additionalProperties": false
       },
-      "output_schema": { "type": "object" },
+      "output_schema": {
+        "type": "object"
+      },
       "execution": {
         "type": "static_query",
         "dataset": "words",
-        "fields": ["word_id", "word", "ipa", "meaning", "meaning_zh", "example", "example_zh", "unit_key", "unit_label", "book", "unit", "index_global", "_dataset_id", "_origin"],
-        "match": ["word", "meaning", "meaning_zh", "example", "example_zh"]
+        "fields": [
+          "word_id",
+          "word",
+          "ipa",
+          "meaning",
+          "meaning_zh",
+          "example",
+          "example_zh",
+          "unit_key",
+          "unit_label",
+          "book",
+          "unit",
+          "index_global",
+          "_dataset_id",
+          "_origin"
+        ],
+        "match": [
+          "word",
+          "meaning",
+          "meaning_zh",
+          "example",
+          "example_zh"
+        ]
       },
-      "permissions": ["search"],
+      "permissions": [
+        "search"
+      ],
       "timeout_ms": 5000
     },
     {
@@ -185,18 +401,27 @@
       "input_schema": {
         "type": "object",
         "properties": {
-          "word_id": { "type": "string", "description": "The card id, e.g. U0306." }
+          "word_id": {
+            "type": "string",
+            "description": "The card id, e.g. U0306."
+          }
         },
-        "required": ["word_id"],
+        "required": [
+          "word_id"
+        ],
         "additionalProperties": false
       },
-      "output_schema": { "type": "object" },
+      "output_schema": {
+        "type": "object"
+      },
       "execution": {
         "type": "static_lookup",
         "dataset": "words",
         "key_field": "word_id"
       },
-      "permissions": ["read"],
+      "permissions": [
+        "read"
+      ],
       "timeout_ms": 5000
     },
     {
@@ -210,23 +435,55 @@
             "type": "object",
             "description": "Optional single storage filter, usually dataset_id.",
             "properties": {
-              "field": { "type": "string", "enum": ["dataset_id", "summary_id"] },
-              "op": { "type": "string", "enum": ["eq", "ne", "in"] },
-              "value": { "type": ["string", "array"], "items": { "type": "string" } }
+              "field": {
+                "type": "string",
+                "enum": [
+                  "dataset_id",
+                  "summary_id"
+                ]
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "eq",
+                  "ne",
+                  "in"
+                ]
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                }
+              }
             },
-            "required": ["field", "op"],
+            "required": [
+              "field",
+              "op"
+            ],
             "additionalProperties": false
           },
-          "limit": { "type": "integer", "minimum": 1, "maximum": 20 }
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
         },
         "additionalProperties": false
       },
-      "output_schema": { "type": "object" },
+      "output_schema": {
+        "type": "object"
+      },
       "execution": {
         "type": "storage_query",
         "collection": "progress_summary"
       },
-      "permissions": ["read"],
+      "permissions": [
+        "read"
+      ],
       "timeout_ms": 5000
     },
     {
@@ -240,33 +497,95 @@
             "type": "object",
             "description": "One storage filter, e.g. {\"field\":\"due_at\",\"op\":\"lte\",\"value\":\"<now ISO>\"}.",
             "properties": {
-              "field": { "type": "string", "enum": ["due_at", "status", "unit_key", "word_id", "dataset_id", "interval_days"] },
-              "op": { "type": "string", "enum": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "contains", "starts_with", "is_null"] },
-              "value": { "type": ["string", "array"], "items": { "type": "string" } }
+              "field": {
+                "type": "string",
+                "enum": [
+                  "due_at",
+                  "status",
+                  "unit_key",
+                  "word_id",
+                  "dataset_id",
+                  "interval_days"
+                ]
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "eq",
+                  "ne",
+                  "lt",
+                  "lte",
+                  "gt",
+                  "gte",
+                  "in",
+                  "contains",
+                  "starts_with",
+                  "is_null"
+                ]
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                }
+              }
             },
-            "required": ["field", "op"],
+            "required": [
+              "field",
+              "op"
+            ],
             "additionalProperties": false
           },
           "order": {
             "type": "object",
             "properties": {
-              "field": { "type": "string", "enum": ["due_at", "interval_days", "word_id", "dataset_id"] },
-              "direction": { "type": "string", "enum": ["asc", "desc"] }
+              "field": {
+                "type": "string",
+                "enum": [
+                  "due_at",
+                  "interval_days",
+                  "word_id",
+                  "dataset_id"
+                ]
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "asc",
+                  "desc"
+                ]
+              }
             },
-            "required": ["field"],
+            "required": [
+              "field"
+            ],
             "additionalProperties": false
           },
-          "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
-          "offset": { "type": "integer", "minimum": 0 }
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
         },
         "additionalProperties": false
       },
-      "output_schema": { "type": "object" },
+      "output_schema": {
+        "type": "object"
+      },
       "execution": {
         "type": "storage_query",
         "collection": "progress"
       },
-      "permissions": ["search"],
+      "permissions": [
+        "search"
+      ],
       "timeout_ms": 5000
     }
   ],

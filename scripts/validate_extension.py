@@ -46,7 +46,7 @@ ALLOWED_HOST_PERMISSIONS = frozenset(
     {
         "user.context", "config.read", "config.write", "storage.read", "storage.write",
         "media.read", "ai.chat", "agent.invoke", "external_links", "images.search",
-        "ui.host", "datapacks.read", "datapacks.write",
+        "ui.host", "datapacks.read", "datapacks.write", "local_data.read",
     }
 )
 ALLOWED_TOOL_PERMISSIONS = frozenset({"read", "search", "write"})
