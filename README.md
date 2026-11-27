@@ -9,9 +9,9 @@ Changing or releasing one project never touches another.
 
 ## Projects
 
-| Project | Purpose | Version | Status | Directory |
-| --- | --- | --- | --- | --- |
-| Vocabulary 4K (`vocab4k-ai`) | Vocabulary study workspace with spaced review, built-in demo cards, and six courses delivered as Data Packs | 1.1.0 | stable | [extensions/vocab4k-ai](extensions/vocab4k-ai/) |
+| Project | Purpose | Version | Status | Directory | Download |
+| --- | --- | --- | --- | --- | --- |
+| Vocabulary 4K (`vocab4k-ai`) | Vocabulary study workspace with spaced review, built-in demo cards, and six courses delivered as Data Packs | 1.5.9 | stable | [extensions/vocab4k-ai](extensions/vocab4k-ai/) | [vocab4k-ai-1.5.9.zip](https://github.com/Eric-LLMs/delveta-extensions/releases/download/v1.5.9/vocab4k-ai-1.5.9.zip) |
 
 `vocab4k-ai` is the folder name used for selection; the installed identity is the
 `id` declared in its manifest. See
@@ -43,7 +43,7 @@ python scripts/package_extension.py --project vocab4k-ai
 - an unknown slug fails and lists the valid ones;
 - `--all` is an explicit batch mode and cannot be combined with `--out` or `--report`.
 
-The package lands at `dist/vocab4k-ai/vocab4k-ai-1.1.0.zip`. Older versions of the same
+The package lands at `dist/vocab4k-ai/vocab4k-ai-1.5.9.zip`. Older versions of the same
 project are preserved, and no other project's files are read or written.
 
 ## Install
