@@ -30,6 +30,13 @@
     return String(value == null ? "" : value).trim();
   }
 
+  // The card's English example sentence, when it has one. The host searches that
+  // sentence as the context query and falls back to the word itself when it is empty.
+  function exampleOf(word) {
+    if (!word || typeof word !== "object") return "";
+    return typeof word.example === "string" ? word.example.trim() : "";
+  }
+
   // Pictures fetched for a word beyond the three visible slots wait here. This is the
   // frame's memory only: nothing is written to disk, so closing the extension page (or
   // reloading it) drops every temporary picture. Switching words keeps the other
@@ -308,7 +315,7 @@
       var out = [];
       for (var round = 0; round < 3 && out.length < want; round += 1) {
         var ask = Math.min(FETCH_BATCH, want - out.length + CACHE_SURPLUS);
-        var result = await bridge.search(text, { count: ask });
+        var result = await bridge.search(text, { count: ask, example: exampleOf(word) });
         var items = images(result, FETCH_BATCH);
         // A page whose links all died comes back empty; asking again walks the host
         // to its next page instead of ending the open with "No images found".
@@ -514,6 +521,7 @@
   return {
     MAX_IMAGES: MAX_IMAGES,
     query: query,
+    exampleOf: exampleOf,
     images: images,
     cacheFor: cacheFor,
     resetCaches: resetCaches,

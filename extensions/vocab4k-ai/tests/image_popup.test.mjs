@@ -13,6 +13,14 @@ test("normalizes a word and accepts a word object", () => {
   assert.equal(popup.query(null), "");
 });
 
+test("reads the card's example sentence for the host search", () => {
+  assert.equal(popup.exampleOf({ word: "arise", example: "  Problems arise. " }), "Problems arise.");
+  assert.equal(popup.exampleOf("arise"), "");
+  assert.equal(popup.exampleOf({ word: "arise" }), "");
+  assert.equal(popup.exampleOf({ example: 42 }), "");
+  assert.equal(popup.exampleOf(null), "");
+});
+
 test("accepts only bounded image data URLs", () => {
   const result = popup.images({
     images: [

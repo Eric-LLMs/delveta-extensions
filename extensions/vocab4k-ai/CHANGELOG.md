@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.3
+
+- image search asks two queries and swaps them between the engines on every page load: the card's example sentence (or the quoted word when the card has no example) and a fixed illustration phrase that excludes game and anime artwork;
+- a site's "no image available" placeholder is dropped by its file name or result title, and a picture that decodes under 200 px on both sides is dropped as well;
+
 ## 1.8.2
 
 - image search asks the engine for a fixed English market with safe search on, and searches the word itself;
