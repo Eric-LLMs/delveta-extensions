@@ -64,8 +64,10 @@ Storage collections:
   random older one. The popup shows saved images first and asks the host only to fill
   the remaining slots; Try again shows a fresh set that is discarded unless saved.
   The Images setting in the card settings popover draws those saved images on the
-  card itself when it is Show, in one row after the packaged illustration; Hide keeps
-  only the packaged illustration. The popover opens from the small gear in the header
+  card itself when it is Show: the packaged illustration and the saved pictures fill
+  a 2x2 board whose rows stay as tall as the single illustration, and the card front
+  scrolls so the rating, example and actions stay reachable. Hide keeps only the
+  packaged illustration and the compact, non-scrolling card. The popover opens from the small gear in the header
   and also holds the Word, Example and Chinese settings.
 
   Saving needs a local course folder. The `word_images` collection stays declared so

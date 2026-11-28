@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.4
+
+- a word with saved pictures shows them as a 2x2 board: the packaged illustration fills the first cell and up to three saved pictures fill the rest, each row is as tall as the single picture was (250-290 px), and pictures cover their cell;
+- the card front scrolls only for that board, so the rating, tags, example and the bottom actions stay reachable;
+- a word without saved pictures keeps the single centered illustration and the compact card with no scrollbar.
+
 ## 1.8.3
 
 - image search asks two queries and swaps them between the engines on every page load: the card's example sentence (or the quoted word when the card has no example) and a fixed illustration phrase that excludes game and anime artwork;

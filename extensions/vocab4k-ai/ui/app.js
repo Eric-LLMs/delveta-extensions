@@ -1545,6 +1545,13 @@
         if (state.cardSettings.image_visibility !== "show") return;
         var entries = (result && result.entries) || [];
         if (!entries.length) return;
+        // Measure the single illustration before the saved pictures join the layout.
+        // Each board row then keeps that height, and the clamp keeps the two-row
+        // board inside the intended 500-580 px while the card front scrolls.
+        var tileHeight = Math.max(
+          250,
+          Math.min(290, imageWrap.getBoundingClientRect().height || 0)
+        );
         var saved = 0;
         entries.slice(0, 3).forEach(function (entry, index) {
           if (!entry || !entry.item || typeof entry.item.src !== "string") return;
@@ -1558,11 +1565,12 @@
           saved += 1;
         });
         if (!saved) return;
-        // One row: the packaged image first, then the saved images. The cell count
-        // follows the number of saved images, so a word with none keeps one image.
-        imageWrap.style.gridTemplateColumns =
-          "repeat(" + (saved + 1) + ", minmax(0, 1fr))";
+        // Two columns: the packaged image fills the first cell and the saved pictures
+        // fill the rest, so three saved pictures complete a 2x2 board. A word with
+        // no saved pictures never reaches this branch and keeps its single image.
+        imageWrap.style.setProperty("--grid-tile-height", tileHeight + "px");
         imageWrap.classList.add("is-grid");
+        front.classList.add("has-saved-images");
       }).catch(function () {
         // Keep the card as it is when the saved images cannot be read.
       });
