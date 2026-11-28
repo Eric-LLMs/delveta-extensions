@@ -36,8 +36,17 @@
     return datasetId + "::" + wordId;
   }
 
+  // A word with no progress row stays absent until it is graded; remembering the miss
+  // keeps card repaints from re-issuing the same 404 on every render.
+  var absentProgress = new Set();
+
   async function getProgress(datasetId, wordId) {
-    return delveta.storage.get("progress", keyFor(datasetId, wordId));
+    var key = keyFor(datasetId, wordId);
+    if (absentProgress.has(key)) return null;
+    var row = await delveta.storage.get("progress", key);
+    if (row) absentProgress.delete(key);
+    else absentProgress.add(key);
+    return row;
   }
 
   async function queryPage(collection, options) {
@@ -227,6 +236,7 @@
         value,
         existing ? existing.row_version : null
       );
+      absentProgress.delete(key);
 
       logCounter += 1;
       var logKey = key + ":" + nowMs + ":" + logCounter;

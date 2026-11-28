@@ -65,6 +65,12 @@
     favoritesStar: 0,
     favoritesTag: "",
     favoritesKey: null,
+    // The list on screen owns the player. An explicit selection bumps `selectionEpoch`;
+    // player ticks are ignored until the newly drawn list seats the queue and copies the
+    // epoch into `playerEpoch`, so a tick from the previous list cannot drag the card back.
+    selectionEpoch: 0,
+    playerEpoch: 0,
+    queueKeys: new Set(),
   };
 
   var player = null;
@@ -533,27 +539,34 @@
       return [];
     }
     state.packList = packs;
-    for (var index = 0; index < packs.length; index += 1) {
-      var pack = packs[index];
+    // Each pack is an independent file: read them together, then mount them in list
+    // order so the selector order does not depend on which read finished first.
+    var loaded = await Promise.all(packs.map(async function (pack) {
       var base = "packs/" + pack.pack_id + "/";
       var dataFile = pack.data_file || "data/words.json";
       try {
-        var dataset = await VocabMedia.loadDataset(base + dataFile);
-        addSource(dataset, {
-          dataset_id: pack.dataset_id,
-          title: pack.title || pack.dataset_id,
-          pack_id: pack.pack_id,
-          imported_at: pack.imported_at,
-          media_base: base,
-          record_count: pack.record_count,
-        });
+        return { pack: pack, base: base, dataset: await VocabMedia.loadDataset(base + dataFile) };
       } catch (err) {
-        state.packErrors.set(
-          pack.dataset_id,
-          err && err.message ? err.message : String(err)
-        );
+        return { pack: pack, error: err };
       }
-    }
+    }));
+    loaded.forEach(function (item) {
+      if (item.error) {
+        state.packErrors.set(
+          item.pack.dataset_id,
+          item.error && item.error.message ? item.error.message : String(item.error)
+        );
+        return;
+      }
+      addSource(item.dataset, {
+        dataset_id: item.pack.dataset_id,
+        title: item.pack.title || item.pack.dataset_id,
+        pack_id: item.pack.pack_id,
+        imported_at: item.pack.imported_at,
+        media_base: item.base,
+        record_count: item.pack.record_count,
+      });
+    });
     return packs;
   }
 
@@ -590,7 +603,7 @@
     }
     await loadSummary();
     updateFavoriteBadge();
-    refreshPacksView();
+    refreshPacksView({ skipList: true });
     updateMeta();
   }
 
@@ -673,6 +686,10 @@
       return word._key === state.selectedWord._key;
     });
     if (!keep) state.selectedWord = words[0] || null;
+    // The drawn list is the queue. Seat it before the async render so audio from the
+    // previous book/unit cannot keep ticking behind the new list.
+    bumpSelection();
+    syncPlayerForCard(state.selectedWord);
     renderUnit();
   }
 
@@ -704,26 +721,33 @@
   async function loadProgress(force) {
     var now = Date.now();
     setText($("progress-note"), "Reading storage…");
-    var totalDue = 0;
-    var latest = null;
-    var failure = null;
-    for (var index = 0; index < state.sources.length; index += 1) {
-      var source = state.sources[index];
+    // Each mounted source has its own summary row; the chains are independent.
+    var results = await Promise.all(state.sources.map(async function (source) {
       try {
         var row = force
           ? await VocabStore.rebuildSummary(source, now)
           : await VocabStore.ensureSummary(source, now);
         row = await VocabStore.refreshDueCount(source, now);
-        var value = (row && row.value) || {};
-        state.summaries.set(source.dataset_id, value);
-        totalDue += Number(value.due_count) || 0;
-        if (!latest || String(value.last_updated || "") > latest) {
-          latest = String(value.last_updated || "");
-        }
+        return { source: source, value: (row && row.value) || {} };
       } catch (err) {
-        failure = err;
+        return { source: source, error: err };
       }
-    }
+    }));
+    var totalDue = 0;
+    var latest = null;
+    var failure = null;
+    results.forEach(function (result) {
+      if (result.error) {
+        failure = failure || result.error;
+        return;
+      }
+      var value = result.value;
+      state.summaries.set(result.source.dataset_id, value);
+      totalDue += Number(value.due_count) || 0;
+      if (!latest || String(value.last_updated || "") > latest) {
+        latest = String(value.last_updated || "");
+      }
+    });
     state.dueCount = totalDue;
     updateDueBadge();
     if (failure) {
@@ -745,6 +769,7 @@
     if (state.unitProgress.has(unit._id)) return state.unitProgress.get(unit._id);
     var words = wordsForUnit(source, unit);
     var map = new Map();
+    var failed = false;
     try {
       var ids = words.map(function (word) { return word.word_id; });
       // Storage caps one query at 200 rows. Whole Book and large units need pages.
@@ -763,9 +788,12 @@
         });
       }
     } catch (err) {
+      failed = true;
       console.warn("unit progress read failed", err);
     }
-    state.unitProgress.set(unit._id, map);
+    // A failed read is not cached: the next render retries instead of showing every
+    // word as new for the rest of the session.
+    if (!failed) state.unitProgress.set(unit._id, map);
     return map;
   }
 
@@ -875,6 +903,8 @@
       writePref("vocab4k:unit", word._unit_id);
       writePref("vocab4k:source", word._dataset_id);
     }
+    bumpSelection();
+    syncPlayerForCard(state.selectedWord);
     await renderUnit({ autoSearch: Boolean(options && options.userSelected) });
     if (state.view === "practice") renderPractice();
   }
@@ -926,16 +956,29 @@
     return value;
   }
 
-  async function renderLearnCard(word, options) {
-    var opts = options || {};
+  // A learn card belongs to the unit whose progress map renderUnit already read, so a
+  // repaint costs no request. Search results fall back to the store, whose negative
+  // cache remembers words that have no progress row yet.
+  async function progressForWord(word) {
     var source = sourceOf(word);
-    var progress = null;
+    if (!source) return null;
+    var unit = state.unitId ? state.unitsById.get(state.unitId) : null;
+    if (!state.search && unit && unit.dataset_id === word._dataset_id) {
+      var map = state.unitProgress.get(unit._id);
+      if (map) return map.get(word.word_id) || null;
+    }
     try {
       var row = await VocabStore.getProgress(source.dataset_id, word.word_id);
-      progress = row ? row.value : null;
+      return row ? row.value : null;
     } catch (err) {
       console.warn("progress read failed", err);
+      return null;
     }
+  }
+
+  async function renderLearnCard(word, options) {
+    var opts = options || {};
+    var progress = await progressForWord(word);
     if (state.selectedWord && state.selectedWord._key !== word._key) return;
     var card = createCard(word, progress, {
       mode: "learn",
@@ -1741,6 +1784,7 @@
 
   function selectFavorite(word) {
     if (!word) return;
+    bumpSelection();
     state.favoritesKey = word._key;
     markSelectedInFavoritesList(word);
     renderFavoriteCard(word).catch(function (err) {
@@ -1772,8 +1816,9 @@
     stage.appendChild(card.root);
     state.activeCard = card;
     if (opts.flipped) card.setFlipped(true);
-    // Changing filters must not restart audio that is already playing the list.
-    if (opts.syncQueue !== false && !playerIsBusy()) syncPlayerForCard(word);
+    // The list on screen is the queue: a filter change re-seats it immediately instead
+    // of letting the previous selection keep playing.
+    if (opts.syncQueue !== false) syncPlayerForCard(word);
   }
 
   async function gradeInFavorites(word, gradeKey, api) {
@@ -1793,13 +1838,10 @@
     }
   }
 
-  function playerIsBusy() {
-    var snapshot = player && player.snapshot();
-    return Boolean(snapshot && (snapshot.status === "playing" || snapshot.status === "loading"));
-  }
-
   async function renderFavorites() {
     if (!state.marksLoaded) await loadMarks();
+    // A filter or sort change redraws the list; that list becomes the queue.
+    bumpSelection();
     renderFavoritesList();
     var words = currentFavoriteWords();
     var selected = favoriteWord();
@@ -1833,11 +1875,14 @@
       toast("There is nothing to play in this list.");
       return;
     }
+    bumpSelection();
     state.favoritesKey = words[0]._key;
     renderFavoritesList();
     renderFavoriteCard(words[0], { syncQueue: false, noAuto: true }).catch(function (err) {
       toast("Could not open the card: " + (err && err.message ? err.message : err));
     });
+    state.queueKeys = new Set(words.map(function (item) { return item._key; }));
+    state.playerEpoch = state.selectionEpoch;
     player.setWords(words, words[0]._key, { autoplay: true });
   }
 
@@ -2076,9 +2121,17 @@
     return words;
   }
 
+  // An explicit selection owns the player until the list it selected is seated.
+  function bumpSelection() {
+    state.selectionEpoch += 1;
+  }
+
   function syncPlayerForCard(word) {
     if (!player) return;
-    player.setWords(queueWordsForCard(word), word ? word._key : null);
+    var words = queueWordsForCard(word);
+    state.queueKeys = new Set(words.map(function (item) { return item._key; }));
+    state.playerEpoch = state.selectionEpoch;
+    player.setWords(words, word ? word._key : null);
   }
 
   // The queue is the single clock while it plays: the card follows the word whose
@@ -2108,12 +2161,21 @@
     if (!snapshot) return;
     var favorites = state.view === "favorites";
     if (state.view !== "learn" && !favorites) return;
-    if (snapshot.status === "idle") {
+    // Only an actually playing clip may move the card. A stopped or paused snapshot is
+    // a leftover of the list that was just replaced.
+    if (
+      snapshot.status !== "playing" &&
+      snapshot.status !== "loading" &&
+      snapshot.status !== "preview"
+    ) {
       followPendingKey = null;
       return;
     }
+    // A selection made after this queue was seated wins until the new list takes over.
+    if (state.playerEpoch !== state.selectionEpoch) return;
     var key = snapshot.wordKey || (snapshot.word && snapshot.word._key);
     if (!key) return;
+    if (!state.queueKeys.has(key)) return;
     var active = state.activeCard && state.activeCard.word;
     if (active && active._key === key) {
       followPendingKey = null;
@@ -2580,7 +2642,8 @@
   // the container immediately before appending so no stale rows survive.
   var packsViewSeq = 0;
 
-  async function refreshPacksView() {
+  async function refreshPacksView(options) {
+    var opts = options || {};
     var listBox = $("pack-list");
     if (!listBox) return;
     var seq = ++packsViewSeq;
@@ -2590,16 +2653,20 @@
       setText($("pack-count"), "0");
       return;
     }
-    try {
-      var listed = await delveta.datapacks.list();
-      if (seq !== packsViewSeq) return;
-      state.packList = (listed && listed.datapacks) || [];
-    } catch (err) {
-      if (seq !== packsViewSeq) return;
-      clear(listBox);
-      listBox.appendChild(h("p", { class: "status err", text: "Could not list Data Packs: " + (err.message || err) }));
-      setText($("pack-count"), "0");
-      return;
+    // Startup already listed the packs to mount them; re-listing would be another
+    // round trip before the first paint.
+    if (!opts.skipList) {
+      try {
+        var listed = await delveta.datapacks.list();
+        if (seq !== packsViewSeq) return;
+        state.packList = (listed && listed.datapacks) || [];
+      } catch (err) {
+        if (seq !== packsViewSeq) return;
+        clear(listBox);
+        listBox.appendChild(h("p", { class: "status err", text: "Could not list Data Packs: " + (err.message || err) }));
+        setText($("pack-count"), "0");
+        return;
+      }
     }
     clear(listBox);
     setText($("pack-count"), String(state.packList.length));
@@ -2949,6 +3016,8 @@
             state.selectedWord = matches[0] || null;
           }
         }
+        bumpSelection();
+        syncPlayerForCard(state.selectedWord);
         renderUnit();
       }, 140);
     });
@@ -2956,6 +3025,8 @@
       state.search = "";
       $("search-input").value = "";
       $("search-clear").hidden = true;
+      bumpSelection();
+      syncPlayerForCard(state.selectedWord || null);
       renderUnit();
     });
 
@@ -2995,10 +3066,13 @@
       return;
     }
     buildSelectors();
-    await loadCardSettings();
-    await loadMarks();
+    // Card settings and marks are independent reads: one round trip each, in parallel.
+    await Promise.all([loadCardSettings(), loadMarks()]);
     var savedUnit = readPref("vocab4k:unit", "");
     var savedSource = readPref("vocab4k:source", "");
+    // The summary only feeds the progress/stats surfaces, so it runs alongside the first
+    // unit's card render instead of delaying it.
+    var summary = loadSummary();
     if (savedUnit && state.unitsById.has(savedUnit)) {
       selectUnit(savedUnit, { silent: true });
     } else {
@@ -3006,8 +3080,8 @@
       var first = source && source.units[0];
       if (first) selectUnit(first._id, { silent: true });
     }
-    await loadSummary();
-    await refreshPacksView();
+    await summary;
+    await refreshPacksView({ skipList: true });
     updateMeta();
   }
 

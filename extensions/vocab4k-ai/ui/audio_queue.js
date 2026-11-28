@@ -114,6 +114,7 @@
       generation += 1;
       previewing = false;
       clip = null;
+      status = "idle";
       resetAudio(0);
       return generation;
     }

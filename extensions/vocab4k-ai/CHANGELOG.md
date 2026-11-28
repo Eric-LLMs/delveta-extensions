@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.1
+
+- opening the workspace draws the first card without re-requesting the same word progress on every repaint, and the mounts, favorites and progress summary are read in parallel;
+- the list on screen is the playback queue: changing book, unit, search or a favorites filter re-seats it immediately, and a tick from the previous list can no longer pull the card back;
+- saving stars, tags or a note merges against the current server row, so a second window cannot write stale tags back as an empty list;
+- image search draws three images at random from the top three results of each provider.
+
+
 ## 1.8.0
 
 - saved images are written into the chosen course folder as `saved-*` files beside

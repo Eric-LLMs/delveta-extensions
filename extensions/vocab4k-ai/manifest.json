@@ -4,7 +4,7 @@
   "host_api_version": "1.0",
   "id": "vocab4k-ai",
   "name": "Vocabulary 4K",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "entry": "index.html",
   "permissions": [
     "storage.read",

@@ -208,3 +208,23 @@ test("a row deleted during a conflict is recreated on retry", async () => {
   assert.equal(recreated.stars, 5);
   assert.equal(storage.rows.size, 1);
 });
+
+test("a stale cache from another window cannot erase tags", async () => {
+  marks.clearCache();
+  const storage = fakeStorage();
+  globalThis.delveta = { storage };
+
+  await marks.save(WORD, { stars: 3 }, 1000);
+  // Another window adds a tag behind this one's back and moves the row on, while this
+  // window still holds the star-only value it happened to load.
+  const row = storage.rows.get(WORD._key);
+  await storage.put(marks.COLLECTION, WORD._key, Object.assign({}, row.value, {
+    tags: ["travel"],
+  }), null);
+  assert.deepEqual(marks.get(WORD._key).tags, []);
+
+  const starred = await marks.save(WORD, { stars: 5 }, 2000);
+  assert.equal(starred.stars, 5);
+  assert.deepEqual(starred.tags, ["travel"]);
+  assert.deepEqual(storage.rows.get(WORD._key).value.tags, ["travel"]);
+});

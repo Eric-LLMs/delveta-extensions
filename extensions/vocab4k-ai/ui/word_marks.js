@@ -166,11 +166,10 @@
     var key = keyOf(word);
     if (!key) throw new Error("This word has no stable identity.");
     var moment = nowMs || Date.now();
-    var entry = cache.get(key) || null;
-    // The cache is normally primed by loadAll(). If it is empty (the initial load
-    // failed), read the row first so a rating click cannot overwrite tags or a note
-    // that another session already wrote.
-    if (!entry) entry = await readRow(storage, key);
+    // The server row is the only merge base. The cache can be stale — a second window
+    // holds its own session, and a rating click there would otherwise write this session's
+    // old tags (or note) back as an empty row. Reading first makes every save a merge.
+    var entry = await readRow(storage, key);
 
     for (var attempt = 0; attempt < 3; attempt += 1) {
       var base = entry ? entry.value : blankMark(word);
