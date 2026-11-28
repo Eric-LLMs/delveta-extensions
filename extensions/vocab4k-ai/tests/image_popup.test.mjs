@@ -52,3 +52,10 @@ test("caps the popup at three images", () => {
 test("open is inert without a DOM", async () => {
   assert.equal(await popup.open("agree"), null);
 });
+
+test("the search phrase carries one context word, the title does not", () => {
+  assert.equal(popup.searchPhrase("  agree  "), "agree illustration");
+  assert.equal(popup.searchPhrase({ word: "apple" }), "apple illustration");
+  assert.equal(popup.searchPhrase(null), "");
+  assert.equal(popup.query("agree"), "agree");
+});

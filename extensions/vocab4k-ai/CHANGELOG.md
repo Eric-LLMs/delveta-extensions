@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.2
+
+- image search asks the engine for a fixed English market with safe search on, and appends one context word to the query, so a word returns its concept instead of unrelated web images;
+- the first search for a word keeps up to twelve candidates (each engine's first six); Try again rotates inside that pool without searching again, and switching words starts a new pool.
+
 ## 1.8.1
 
 - opening the workspace draws the first card without re-requesting the same word progress on every repaint, and the mounts, favorites and progress summary are read in parallel;

@@ -10,7 +10,7 @@
  * only writes names that start with `saved-`.
  *
  * A word keeps at most three saved images; saving a fourth replaces a randomly chosen
- * older one. The small index (source link, search offset, save time) stays in this
+ * older one. The small index (source link, save time) stays in this
  * origin's localStorage: a per-computer convenience, not account data.
  *
  * Images saved by earlier versions live in the extension's server-side `word_images`
@@ -26,9 +26,6 @@
   "use strict";
 
   var MAX_IMAGES = 3;
-  // Mirrors the host's accepted offset range. Offsets rotate the candidate list, so
-  // wrapping keeps repeated Try again clicks inside the range the bridge forwards.
-  var MAX_OFFSET = 200;
   // The host caps one file at 256 KiB; stay under it with room to spare.
   var MAX_BYTES = 200 * 1024;
   var DATA_URL = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;
@@ -148,7 +145,6 @@
       grant_id: ctx.grant,
       grant_path: packPath(ctx, row.file),
       index_key: indexKey(ctx),
-      offset: Number(row.offset) || 0,
       savedAt: String(row.saved_at || ""),
       item: {
         src: ctx.base + row.file,
@@ -162,19 +158,12 @@
     return "saved-" + ctx.slug + "-" + ctx.wordHash + "-" + hash + "." + (EXTENSIONS[mime] || "webp");
   }
 
-  function normalizeOffset(value) {
-    var offset = Number(value);
-    if (!isFinite(offset) || offset < 0) return 0;
-    return Math.min(MAX_OFFSET, Math.floor(offset));
-  }
-
   function rowFor(ctx, hash, mime, options) {
     var opts = options || {};
     return {
       file: ctx.dir + "/" + fileName(ctx, hash, mime),
       hash: hash,
       mime: mime,
-      offset: normalizeOffset(opts.offset),
       saved_at: new Date(opts.now == null ? Date.now() : opts.now).toISOString(),
       source_url: typeof opts.sourceUrl === "string" ? opts.sourceUrl : "",
     };
@@ -234,7 +223,6 @@
         file: file,
         hash: match[2],
         mime: ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "image/" + ext,
-        offset: 0,
         saved_at: "",
         source_url: "",
       });
@@ -301,7 +289,6 @@
           var bytes = decode(dataUrl);
           if (bytes.length > MAX_BYTES) continue;
           var target = rowFor(ctx, hash, mimeOf(dataUrl), {
-            offset: value.search_offset,
             sourceUrl: value.source_url,
             now: Date.now(),
           });
@@ -384,7 +371,6 @@
     }
 
     var row = rowFor(ctx, hash, mime, {
-      offset: opts.offset,
       now: opts.now,
       sourceUrl: item && item.sourceUrl,
     });
@@ -438,20 +424,8 @@
     return removed;
   }
 
-  /** Offset for the next Try again: one batch past the newest saved image. */
-  function nextOffset(entries) {
-    var highest = -MAX_IMAGES;
-    (Array.isArray(entries) ? entries : []).forEach(function (entry) {
-      var value = Number(entry && entry.offset);
-      if (isFinite(value) && value > highest) highest = value;
-    });
-    if (highest < 0) return 0;
-    return (highest + MAX_IMAGES) % (MAX_OFFSET + 1);
-  }
-
   return {
     MAX_IMAGES: MAX_IMAGES,
-    MAX_OFFSET: MAX_OFFSET,
     MAX_BYTES: MAX_BYTES,
     keyOf: keyOf,
     digest: digest,
@@ -460,6 +434,5 @@
     removeOne: removeOne,
     clear: clear,
     saveCapped: saveCapped,
-    nextOffset: nextOffset,
   };
 });

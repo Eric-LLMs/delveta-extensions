@@ -142,7 +142,7 @@ test("a saved image becomes a file next to the packaged media", async () => {
   const world = makeWorld({ files: baseFiles() });
   install(world);
   try {
-    const result = await store.saveCapped(word(), 0, image(PNG), { offset: 3, now: NOW });
+    const result = await store.saveCapped(word(), 0, image(PNG), { now: NOW });
 
     assert.equal(result.tooLarge, false);
     assert.equal(result.duplicate, false);
@@ -163,15 +163,14 @@ test("the same image is stored once", async () => {
   const world = makeWorld({ files: baseFiles() });
   install(world);
   try {
-    const first = await store.saveCapped(word(), 0, image(JPEG), { now: NOW, offset: 0 });
-    const again = await store.saveCapped(word(), 2, image(JPEG), { now: NOW + 1000, offset: 9 });
+    const first = await store.saveCapped(word(), 0, image(JPEG), { now: NOW });
+    const again = await store.saveCapped(word(), 2, image(JPEG), { now: NOW + 1000 });
 
     assert.equal(again.duplicate, true);
     assert.equal(again.entry.file, first.entry.file);
     assert.equal(savedFiles(world).length, 1);
-    assert.equal(first.entry.offset, 0);
     const kept = (await store.load(word())).entries[0];
-    assert.equal(kept.offset, 0, "the original search offset is kept");
+    assert.equal(kept.savedAt, first.entry.savedAt, "the original save time is kept");
   } finally {
     reset();
   }
@@ -181,13 +180,12 @@ test("a fourth image replaces one saved image at random", async () => {
   const world = makeWorld({ files: baseFiles() });
   install(world);
   try {
-    await store.saveCapped(word(), 0, image(JPEG), { now: NOW, offset: 0 });
-    await store.saveCapped(word(), 1, image(PNG), { now: NOW + 1000, offset: 3 });
-    await store.saveCapped(word(), 2, image(GIF), { now: NOW + 2000, offset: 6 });
+    await store.saveCapped(word(), 0, image(JPEG), { now: NOW });
+    await store.saveCapped(word(), 1, image(PNG), { now: NOW + 1000 });
+    await store.saveCapped(word(), 2, image(GIF), { now: NOW + 2000 });
 
     const result = await store.saveCapped(word(), 0, image(WEBP), {
       now: NOW + 3000,
-      offset: 9,
       random: () => 0,
     });
 
@@ -227,14 +225,13 @@ test("load returns saved images oldest first and ignores other files", async () 
   const world = makeWorld({ files: baseFiles() });
   install(world);
   try {
-    await store.saveCapped(word(), 2, image(PNG), { now: NOW + 2000, offset: 3 });
-    await store.saveCapped(word(), 0, image(JPEG), { now: NOW, offset: 0 });
+    await store.saveCapped(word(), 2, image(PNG), { now: NOW + 2000 });
+    await store.saveCapped(word(), 0, image(JPEG), { now: NOW });
     await store.saveCapped(word({ word: "take off", word_id: "w0002" }), 0, image(JPEG), { now: NOW });
 
     const loaded = await store.load(word());
 
     assert.deepEqual(loaded.entries.map((entry) => entry.item.mime), ["image/jpeg", "image/png"]);
-    assert.deepEqual(loaded.entries.map((entry) => entry.offset), [0, 3]);
     assert.ok(loaded.entries.every((entry) => entry.file.includes("/saved-agree-")));
 
     const other = await store.load(word({ word: "take off", word_id: "w0002" }));
@@ -297,7 +294,6 @@ test("legacy server rows move into the folder once and are deleted there", async
     const loaded = await store.load(word(), { migrate: true });
     assert.equal(loaded.entries.length, 1);
     assert.equal(loaded.entries[0].item.sourceUrl, "https://example.com/a.png");
-    assert.equal(loaded.entries[0].offset, 3);
     assert.equal(world.rows.size, 0, "the server row is deleted after the file is written");
     assert.equal(savedFiles(world).length, 1);
 
@@ -339,7 +335,7 @@ test("a pack chosen as the folder itself stores images in that folder", async ()
     });
     assert.equal(store.supported(rootWord), true);
 
-    const result = await store.saveCapped(rootWord, 0, image(PNG), { offset: 1, now: NOW });
+    const result = await store.saveCapped(rootWord, 0, image(PNG), { now: NOW });
     assert.ok(result.entry.file.startsWith("media/b01u01/saved-agree-"));
     assert.equal(result.entry.item.src, "ext://u1.vocab4k-ai/__localdata/g1/" + result.entry.file);
     assert.ok(world.files.has(result.entry.file));
@@ -350,13 +346,4 @@ test("a pack chosen as the folder itself stores images in that folder", async ()
   } finally {
     reset();
   }
-});
-
-test("nextOffset advances one batch past the newest saved window", () => {
-  assert.equal(store.nextOffset([]), 0);
-  assert.equal(store.nextOffset([{ offset: 0 }]), 3);
-  assert.equal(store.nextOffset([{ offset: 0 }, { offset: 3 }]), 6);
-  assert.equal(store.nextOffset([{ offset: 3 }, { offset: 0 }]), 6);
-  assert.equal(store.nextOffset([{ offset: 200 }]), 2);
-  assert.equal(store.nextOffset(null), 0);
 });

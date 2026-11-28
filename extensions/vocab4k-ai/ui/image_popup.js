@@ -7,9 +7,10 @@
  * Opening a word shows its saved images first and fills the remaining slots with search
  * suggestions. A saved image is a file in the user's local data folder, so it appears
  * from the same address as the packaged illustration. Saving is per image and capped at
- * three: a fourth image replaces a randomly chosen saved one. Try again shows a fresh
- * search window; those images are not stored unless the user saves one, so closing the
- * popup discards them.
+ * three: a fourth image replaces a randomly chosen saved one. The host searches once
+ * per phrase and keeps that candidate pool, so Try again rotates inside it instead of
+ * searching again; those images are not stored unless the user saves one, so closing
+ * the popup discards them.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -23,6 +24,16 @@
   function query(word) {
     var value = word && typeof word === "object" ? word.word : word;
     return String(value == null ? "" : value).trim();
+  }
+
+  // A bare vocabulary word returns whatever else shares the string: "apple" is a laptop
+  // brand before it is fruit, and a game character can outrank the concept. One context
+  // word keeps the engine on the meaning; the dialog title still shows the plain word.
+  var SEARCH_CONTEXT = " illustration";
+
+  function searchPhrase(word) {
+    var text = query(word);
+    return text ? text + SEARCH_CONTEXT : text;
   }
 
   function images(result) {
@@ -95,6 +106,7 @@
 
   function buildDialog(word, options) {
     var text = query(word);
+    var phrase = searchPhrase(word);
     var dialog = element("dialog", "image-dialog");
     dialog.setAttribute("aria-labelledby", "image-dialog-title");
 
@@ -142,7 +154,6 @@
     var cards = [];              // [{index, item, entry, button}]
     var savedEntries = [];       // authoritative saved files for this word
     var mode = "local";          // "local" (saved + fillers) or "fresh" (Try again)
-    var searchOffset = 0;        // offset for the next host search window
     var busy = false;
     var runToken = 0;            // a newer run (or Try again) invalidates older work
 
@@ -238,19 +249,21 @@
       return out;
     }
 
-    async function searchWindow(exclude, want) {
+    // The host searches a phrase once and keeps that candidate pool; later calls rotate
+    // inside it without going back to the engines. Only saved files are excluded here,
+    // because they live in the local folder rather than in the pool. A second call tops
+    // up the grid when dead links or that exclusion left the first one short.
+    async function searchWindow(want) {
       var bridge = window.delveta && window.delveta.images;
       if (!bridge || typeof bridge.search !== "function") {
         var missing = new Error("Image search is unavailable.");
         missing.unavailable = true;
         throw missing;
       }
-      var ceiling = (api ? api.MAX_OFFSET : 200) + 1;
+      var exclude = savedHashes();
       var out = [];
-      for (var round = 0; round < 3 && out.length < want; round += 1) {
-        var offset = searchOffset;
-        var result = await bridge.search(text, { count: MAX_IMAGES, offset: offset });
-        searchOffset = (offset + MAX_IMAGES) % ceiling;
+      for (var round = 0; round < 2 && out.length < want; round += 1) {
+        var result = await bridge.search(phrase, { count: want - out.length });
         var items = images(result);
         if (!items.length) break;
         items.forEach(function (item) {
@@ -261,7 +274,6 @@
             if (digestOf(out[i].dataUrl) === hash) return;
           }
           item.hash = hash;
-          item.offset = offset;
           out.push(item);
         });
       }
@@ -283,9 +295,7 @@
           await loadSaved();
           notify("Image removed from the local folder.");
         } else {
-          var result = await api.saveCapped(word, card.index, card.item, {
-            offset: card.item.offset,
-          });
+          var result = await api.saveCapped(word, card.index, card.item);
           if (result.tooLarge) {
             notify("That image is too large to save.");
             return;
@@ -320,7 +330,7 @@
     async function fillSuggestions(shown, token) {
       var fillers;
       try {
-        fillers = await searchWindow(savedHashes(), MAX_IMAGES - shown.length);
+        fillers = await searchWindow(MAX_IMAGES - shown.length);
       } catch (err) {
         return;
       }
@@ -350,7 +360,6 @@
           await loadSaved();
           if (token !== runToken) return;
           var shown = savedEntries.slice(0, MAX_IMAGES);
-          searchOffset = api ? api.nextOffset(savedEntries) : 0;
           if (shown.length) {
             // Saved files live in the user's folder, so they are on screen at once.
             // The remaining slots fill in when the host search returns.
@@ -364,7 +373,7 @@
             if (shown.length < MAX_IMAGES) fillSuggestions(shown, token);
             return;
           }
-          var fillers = await searchWindow(savedHashes(), MAX_IMAGES);
+          var fillers = await searchWindow(MAX_IMAGES);
           if (token !== runToken) return;
           if (fillers.length) {
             render(fillers.map(function (item) {
@@ -378,16 +387,13 @@
           return;
         }
 
-        // Try again is a completely fresh window: never reuse a saved image or one
-        // already on screen. Nothing here is stored unless the user saves it.
-        var excludeFresh = savedHashes();
-        cards.forEach(function (card) {
-          excludeFresh.add(digestOf(sourceOf(card.item)));
-        });
+        // Try again rotates inside the host's cached pool: the host re-serves a
+        // candidate only after the pool has been walked, and it never searches again.
+        // Nothing here is stored unless the user saves it.
         var previousCards = cards;
         var previousMode = mode;
         try {
-          var fresh = await searchWindow(excludeFresh, MAX_IMAGES);
+          var fresh = await searchWindow(MAX_IMAGES);
           if (token !== runToken) return;
           if (!fresh.length) {
             if (previousCards.length) {
@@ -450,5 +456,11 @@
     return Promise.resolve(dialog);
   }
 
-  return { MAX_IMAGES: MAX_IMAGES, query: query, images: images, open: open };
+  return {
+    MAX_IMAGES: MAX_IMAGES,
+    query: query,
+    searchPhrase: searchPhrase,
+    images: images,
+    open: open,
+  };
 });
