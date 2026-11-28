@@ -189,6 +189,15 @@
       if (typeof options.notify === "function") options.notify(msg);
     }
 
+    function changed() {
+      if (typeof options.onImagesChanged !== "function") return;
+      try {
+        options.onImagesChanged();
+      } catch (err) {
+        // The card refresh is best effort; the file itself is already written.
+      }
+    }
+
     function showStatus(msg) {
       status.hidden = false;
       status.textContent = msg;
@@ -355,6 +364,7 @@
           await api.removeOne(card.entry);
           card.entry = null;
           await loadSaved();
+          changed();
           notify("Image removed from the local folder.");
         } else {
           var result = await api.saveCapped(word, card.index, card.item);
@@ -370,6 +380,7 @@
             });
           }
           await loadSaved();
+          changed();
           if (result.duplicate) notify("This image is already saved.");
           else if (result.evicted && result.evicted.length) {
             notify("Image saved; an older saved image was replaced.");

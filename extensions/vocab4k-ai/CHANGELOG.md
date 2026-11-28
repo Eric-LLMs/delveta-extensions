@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.5
+
+- the card draws saved pictures as the 2x2 board whenever the word has saved files; the Images visibility setting no longer hides the board;
+- saving or removing a picture in the popup rebuilds the card behind it immediately, so the board appears or disappears without reopening the word.
+
 ## 1.8.4
 
 - a word with saved pictures shows them as a 2x2 board: the packaged illustration fills the first cell and up to three saved pictures fill the rest, each row is as tall as the single picture was (250-290 px), and pictures cover their cell;

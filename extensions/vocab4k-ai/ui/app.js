@@ -1060,6 +1060,9 @@
         }
         VocabImagePopup.open(word, {
           notify: toast,
+          // Saving or removing a picture changes the files behind this card, so the
+          // board is rebuilt as soon as the popup writes one.
+          onImagesChanged: function () { rerenderActiveCard(); },
           openExternal: function (value) {
             if (window.VocabGoogleImages) {
               VocabGoogleImages.open(value, { copyText: copyText, notify: toast });
@@ -1532,7 +1535,6 @@
     // the first cell and the saved images fill the rest. With no saved images the card
     // keeps the single illustration exactly as before.
     function applySavedImages() {
-      if (state.cardSettings.image_visibility !== "show") return;
       if (!window.VocabWordImages || typeof VocabWordImages.load !== "function") return;
       var pending;
       try {
@@ -1542,7 +1544,6 @@
       }
       Promise.resolve(pending).then(function (result) {
         if (!card.isConnected) return;
-        if (state.cardSettings.image_visibility !== "show") return;
         var entries = (result && result.entries) || [];
         if (!entries.length) return;
         // Measure the single illustration before the saved pictures join the layout.
