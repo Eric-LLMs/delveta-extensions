@@ -7,10 +7,10 @@
  * Opening a word shows its saved images first and fills the remaining slots with search
  * suggestions. A saved image is a file in the user's local data folder, so it appears
  * from the same address as the packaged illustration. Saving is per image and capped at
- * three: a fourth image replaces a randomly chosen saved one. The host searches once
- * per word and keeps that candidate pool, so Try again rotates inside it instead of
- * searching again; those images are not stored unless the user saves one, so closing
- * the popup discards them.
+ * three: a fourth image replaces a randomly chosen saved one. Pictures beyond the
+ * visible three wait in this page's memory, so Try again replaces every card without
+ * going back to the engines; nothing is written to disk and closing the extension
+ * page discards the temporary pictures.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -19,6 +19,10 @@
   "use strict";
 
   var MAX_IMAGES = 3;
+  // One host answer may carry more pictures than the grid shows; the surplus is kept
+  // for the next Try again instead of being requested again.
+  var FETCH_BATCH = 6;
+  var CACHE_SURPLUS = 3;
   var DATA_URL = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
   function query(word) {
@@ -26,10 +30,34 @@
     return String(value == null ? "" : value).trim();
   }
 
-  function images(result) {
+  // Pictures fetched for a word beyond the three visible slots wait here. This is the
+  // frame's memory only: nothing is written to disk, so closing the extension page (or
+  // reloading it) drops every temporary picture. Switching words keeps the other
+  // words' entries, which is what makes switching back instant.
+  var wordCache = Object.create(null);
+
+  function cacheKey(word) {
+    var value = word && typeof word === "object" ? word.word : word;
+    return String(value == null ? "" : value).trim().replace(/\s+/g, " ").toLowerCase();
+  }
+
+  function cacheFor(word) {
+    var key = cacheKey(word);
+    if (!wordCache[key]) wordCache[key] = { items: [], seen: new Set() };
+    return wordCache[key];
+  }
+
+  function resetCaches() {
+    wordCache = Object.create(null);
+  }
+
+  // `limit` defaults to the grid size; a fetch that also fills the temporary cache
+  // passes its own, larger bound so the surplus is not thrown away here.
+  function images(result, limit) {
     var list = result && Array.isArray(result.images) ? result.images : [];
+    var max = limit == null ? MAX_IMAGES : limit;
     var out = [];
-    for (var i = 0; i < list.length && out.length < MAX_IMAGES; i += 1) {
+    for (var i = 0; i < list.length && out.length < max; i += 1) {
       var item = list[i] || {};
       if (typeof item.data_url !== "string" || !DATA_URL.test(item.data_url)) continue;
       var mime = typeof item.mime === "string" ? item.mime : "";
@@ -72,11 +100,14 @@
     return item.src || item.dataUrl || "";
   }
 
+  // The desktop frame never delivers the dialog's `close` event, so removal happens
+  // here instead of in that listener. Without it every open would leave its pictures
+  // in the page and the next open would stack another dialog beside them.
   function close(dialog) {
     if (typeof dialog.close === "function") {
-      try { dialog.close(); return; } catch (err) { /* fall through */ }
+      try { dialog.close(); } catch (err) { /* fall through */ }
     }
-    dialog.remove();
+    if (dialog.isConnected) dialog.remove();
   }
 
   function errorText(err) {
@@ -140,6 +171,7 @@
     });
 
     var api = store();
+    var cache = cacheFor(word);  // temporary pictures for this word, page-lifetime
     var cards = [];              // [{index, item, entry, button}]
     var savedEntries = [];       // authoritative saved files for this word
     var mode = "local";          // "local" (saved + fillers) or "fresh" (Try again)
@@ -238,33 +270,67 @@
       return out;
     }
 
-    // The host searches a word once and keeps that candidate pool; later calls rotate
-    // inside it without going back to the engines. Only saved files are excluded here,
-    // because they live in the local folder rather than in the pool. A second call tops
-    // up the grid when dead links or that exclusion left the first one short.
-    async function searchWindow(want) {
+    function bridgeSearch() {
       var bridge = window.delveta && window.delveta.images;
       if (!bridge || typeof bridge.search !== "function") {
         var missing = new Error("Image search is unavailable.");
         missing.unavailable = true;
         throw missing;
       }
-      var exclude = savedHashes();
+      return bridge;
+    }
+
+    // Takes up to `want` pictures the user has not seen from the word's temporary
+    // cache. Saved files are dropped here too, so a picture saved in another popup
+    // never comes back as a suggestion.
+    function drainCache(want, exclude) {
       var out = [];
-      for (var round = 0; round < 2 && out.length < want; round += 1) {
-        var result = await bridge.search(text, { count: want - out.length });
-        var items = images(result);
-        if (!items.length) break;
-        items.forEach(function (item) {
-          if (out.length >= want) return;
-          var hash = digestOf(item.dataUrl);
-          if (exclude.has(hash)) return;
-          for (var i = 0; i < out.length; i += 1) {
-            if (digestOf(out[i].dataUrl) === hash) return;
-          }
+      var keep = [];
+      cache.items.forEach(function (item) {
+        var hash = item.hash || digestOf(item.dataUrl);
+        if (exclude.has(hash)) return;
+        if (out.length < want) {
           item.hash = hash;
           out.push(item);
+        } else {
+          keep.push(item);
+        }
+      });
+      cache.items = keep;
+      return out;
+    }
+
+    // Asks the host for more pictures than the grid needs and keeps the surplus for
+    // the next Try again. The host walks its own result pages, so a picture the tab
+    // has already received is skipped and only genuinely new ones are returned.
+    async function fetchIntoCache(want, exclude) {
+      var bridge = bridgeSearch();
+      var out = [];
+      for (var round = 0; round < 3 && out.length < want; round += 1) {
+        var ask = Math.min(FETCH_BATCH, want - out.length + CACHE_SURPLUS);
+        var result = await bridge.search(text, { count: ask });
+        var items = images(result, FETCH_BATCH);
+        // A page whose links all died comes back empty; asking again walks the host
+        // to its next page instead of ending the open with "No images found".
+        if (!items.length) continue;
+        items.forEach(function (item) {
+          var hash = digestOf(item.dataUrl);
+          if (exclude.has(hash) || cache.seen.has(hash)) return;
+          item.hash = hash;
+          cache.seen.add(hash);
+          if (out.length < want) out.push(item);
+          else cache.items.push(item);
         });
+      }
+      return out;
+    }
+
+    // Cache first, network only for the remainder: an earlier search for this word
+    // already paid for those pictures.
+    async function takeImages(want, exclude) {
+      var out = drainCache(want, exclude);
+      if (out.length < want) {
+        out = out.concat(await fetchIntoCache(want - out.length, exclude));
       }
       return out;
     }
@@ -319,7 +385,7 @@
     async function fillSuggestions(shown, token) {
       var fillers;
       try {
-        fillers = await searchWindow(MAX_IMAGES - shown.length);
+        fillers = await takeImages(MAX_IMAGES - shown.length, savedHashes());
       } catch (err) {
         return;
       }
@@ -362,7 +428,7 @@
             if (shown.length < MAX_IMAGES) fillSuggestions(shown, token);
             return;
           }
-          var fillers = await searchWindow(MAX_IMAGES);
+          var fillers = await takeImages(MAX_IMAGES, savedHashes());
           if (token !== runToken) return;
           if (fillers.length) {
             render(fillers.map(function (item) {
@@ -376,13 +442,13 @@
           return;
         }
 
-        // Try again rotates inside the host's cached pool: the host re-serves a
-        // candidate only after the pool has been walked, and it never searches again.
-        // Nothing here is stored unless the user saves it.
+        // Try again replaces all three cards with pictures this tab has not shown yet.
+        // Saved files keep their place in the local folder but never appear here. The
+        // temporary cache answers first; only an empty cache asks the host again.
         var previousCards = cards;
         var previousMode = mode;
         try {
-          var fresh = await searchWindow(MAX_IMAGES);
+          var fresh = await takeImages(MAX_IMAGES, savedHashes());
           if (token !== runToken) return;
           if (!fresh.length) {
             if (previousCards.length) {
@@ -449,6 +515,8 @@
     MAX_IMAGES: MAX_IMAGES,
     query: query,
     images: images,
+    cacheFor: cacheFor,
+    resetCaches: resetCaches,
     open: open,
   };
 });

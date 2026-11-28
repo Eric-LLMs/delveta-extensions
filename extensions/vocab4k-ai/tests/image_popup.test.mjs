@@ -52,3 +52,28 @@ test("caps the popup at three images", () => {
 test("open is inert without a DOM", async () => {
   assert.equal(await popup.open("agree"), null);
 });
+
+test("temporary pictures are cached per word and cleared together", () => {
+  const first = popup.cacheFor("Agreement");
+  assert.equal(first, popup.cacheFor("  agreement  "), "case and spacing share one word");
+  assert.notEqual(first, popup.cacheFor("blacksmith"));
+  first.items.push({ dataUrl: "data:image/png;base64,AA" });
+  assert.equal(popup.cacheFor("agreement").items.length, 1);
+  popup.resetCaches();
+  assert.equal(popup.cacheFor("agreement").items.length, 0);
+});
+
+test("the cache key reads a word object, not its string form", () => {
+  const plain = popup.cacheFor("agree");
+  assert.equal(plain, popup.cacheFor({ word: "agree" }));
+  assert.notEqual(plain, popup.cacheFor({ word: "blacksmith" }));
+  popup.resetCaches();
+});
+
+test("a fetch that fills the temporary cache keeps pictures beyond the grid", () => {
+  const result = popup.images({
+    images: Array.from({ length: 6 }, () => ({ mime: "image/jpeg", data_url: JPEG })),
+  }, 6);
+  assert.equal(result.length, 6);
+  assert.equal(popup.images({ images: Array.from({ length: 6 }, () => ({ mime: "image/jpeg", data_url: JPEG })) }).length, 3);
+});

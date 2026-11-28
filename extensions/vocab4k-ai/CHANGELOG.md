@@ -3,7 +3,10 @@
 ## 1.8.2
 
 - image search asks the engine for a fixed English market with safe search on, and searches the word itself;
-- the first search for a word keeps up to twelve candidates (each engine's first six); Try again rotates inside that pool without searching again, and switching words starts a new pool.
+- opening a word shows its saved images first and fills the remaining slots from the web; a full row of three saved images needs no search;
+- pictures beyond the visible three wait in the page's memory, so Try again replaces all three cards without asking the engines again; each word keeps its own temporary set while the page is open, and closing the page discards it;
+- when a word's temporary set runs out the next result page is fetched (an answer with no loadable picture is walked past), and candidates are deduplicated by file name rather than by URL;
+- closing the popup removes it from the page, so pictures from an earlier open no longer stay in memory beside the new ones.
 
 ## 1.8.1
 
