@@ -1,14 +1,23 @@
-/* Saved web images for one word.
+/* Saved web images for one word, stored beside the packaged media.
  *
- * Images live in the extension's own `word_images` collection: one row per image, so
- * a single image stays below the host's per-value byte limit and one oversized result
- * never blocks the rest. A word keeps at most three saved images; saving a fourth
- * replaces a randomly chosen older one.
+ * A saved image is a real file in the user's data folder:
  *
- * Rows are keyed by a hash of the image itself, not by a card position: the same image
- * saved twice is one row, and two batches can never overwrite each other's rows. Each
- * row records the search offset it came from, so a later Try again continues after the
- * window the user has already seen.
+ *   <pack>/media/<unit>/saved-<word>-<word hash>-<image hash>.<ext>
+ *
+ * so it loads from the same local address as the packaged illustration and never
+ * crosses the network. The file name carries the identity: the same image saved twice
+ * is one file, and a packaged `01_0001.webp` can never be a target because the host
+ * only writes names that start with `saved-`.
+ *
+ * A word keeps at most three saved images; saving a fourth replaces a randomly chosen
+ * older one. The small index (source link, search offset, save time) stays in this
+ * origin's localStorage: a per-computer convenience, not account data.
+ *
+ * Images saved by earlier versions live in the extension's server-side `word_images`
+ * collection. The popup moves one word's rows into files the first time that word is
+ * opened from a local folder, then deletes the server rows. Rows for words that are
+ * never opened again stay on the server, readable only by a version that still knows
+ * that collection.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -16,22 +25,36 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  var COLLECTION = "word_images";
   var MAX_IMAGES = 3;
-  // The host rejects a storage value over 256 KiB. Keep headroom for JSON quoting
-  // and the row fields themselves.
-  var MAX_ROW_BYTES = 200 * 1024;
   // Mirrors the host's accepted offset range. Offsets rotate the candidate list, so
   // wrapping keeps repeated Try again clicks inside the range the bridge forwards.
   var MAX_OFFSET = 200;
-  var LOAD_LIMIT = 50;
-  var DATA_URL = /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+  // The host caps one file at 256 KiB; stay under it with room to spare.
+  var MAX_BYTES = 200 * 1024;
+  var DATA_URL = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+  var INDEX_PREFIX = "vocab4k:word-images:";
+  var MIGRATED_PREFIX = "vocab4k:word-images-migrated:";
+  var LEGACY_COLLECTION = "word_images";
+  var SAVED_FILE = /^saved-([a-z0-9-]+)-([0-9a-f]{8})\.(webp|png|jpg|jpeg|gif)$/;
+  var EXTENSIONS = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
 
-  function storageApi() {
+  function bridgeApi() {
     var global = typeof globalThis !== "undefined" ? globalThis : null;
-    if (global && global.delveta && global.delveta.storage) return global.delveta.storage;
-    if (root && root.delveta && root.delveta.storage) return root.delveta.storage;
-    return null;
+    var bridge = (global && global.delveta) || (root && root.delveta);
+    return bridge || null;
+  }
+
+  function localData() {
+    var bridge = bridgeApi();
+    return bridge && bridge.localData ? bridge.localData : null;
+  }
+
+  function memory() {
+    try {
+      return typeof localStorage !== "undefined" ? localStorage : null;
+    } catch (err) {
+      return null;
+    }
   }
 
   function keyOf(word) {
@@ -44,31 +67,99 @@
       value ^= text.charCodeAt(i);
       value = Math.imul(value, 16777619);
     }
-    return (value >>> 0).toString(16) + "-" + text.length.toString(36);
+    return (value >>> 0).toString(16).padStart(8, "0");
   }
 
-  function contentKey(word, dataUrl) {
-    return keyOf(word).slice(0, 120) + "::" + digest(String(dataUrl || ""));
+  function slugOf(word) {
+    var slug = keyOf(word).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    return (slug || "w").slice(0, 30);
   }
 
-  function byteLength(text) {
-    if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(text).length;
-    if (typeof Buffer !== "undefined") return Buffer.byteLength(text, "utf8");
-    return unescape(encodeURIComponent(text)).length;
-  }
-
-  function normalizeItem(item) {
-    if (!item) return null;
-    var dataUrl = typeof item.data_url === "string" ? item.data_url : item.dataUrl;
-    if (typeof dataUrl !== "string" || !DATA_URL.test(dataUrl)) return null;
-    var mime = typeof item.mime === "string" ? item.mime : "";
-    if (mime && dataUrl.indexOf("data:" + mime + ";") !== 0) return null;
-    var sourceUrl = typeof item.source_url === "string" ? item.source_url : item.sourceUrl;
+  /** Where this card's images belong, or null when no local folder provides it. */
+  function contextOf(word) {
+    if (!word || typeof word !== "object" || !localData()) return null;
+    var grant = String(word._grant_id || "");
+    var base = String(word._media_base || "");
+    if (!grant || !base) return null;
+    // An empty pack path means the chosen folder is the pack itself.
+    var pack = String(word._pack_rel || "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+    var label = keyOf(word.word == null ? "" : word.word);
+    if (!label) return null;
+    var image = String(word.image || "").replace(/\\/g, "/");
+    var slash = image.lastIndexOf("/");
+    var dir = slash > 0 ? image.slice(0, slash) : "media/" + String(word.unit_key || "saved");
+    if (!dir || dir.indexOf("..") >= 0 || dir.charAt(0) === "/") {
+      dir = "media/" + String(word.unit_key || "saved");
+    }
     return {
-      dataUrl: dataUrl,
-      mime: mime,
-      sourceUrl: typeof sourceUrl === "string" ? sourceUrl : "",
+      grant: grant,
+      pack: pack,
+      dir: dir,
+      base: base.charAt(base.length - 1) === "/" ? base : base + "/",
+      datasetId: String(word._dataset_id || ""),
+      wordId: String(word.word_id || "") || label,
+      wordKey: label,
+      slug: slugOf(word.word),
+      wordHash: digest(label),
     };
+  }
+
+  /** True when this card can store images on this computer. */
+  function supported(word) {
+    return Boolean(contextOf(word));
+  }
+
+  function indexKey(ctx) {
+    return INDEX_PREFIX + ctx.datasetId + ":" + ctx.wordId;
+  }
+
+  function readRows(ctx) {
+    var store = memory();
+    if (!store) return [];
+    try {
+      var raw = JSON.parse(store.getItem(indexKey(ctx)) || "[]");
+      if (!Array.isArray(raw)) return [];
+      return raw.filter(function (row) {
+        return row && typeof row.file === "string" && SAVED_FILE.test(row.file.split("/").pop() || "");
+      });
+    } catch (err) {
+      return [];
+    }
+  }
+
+  function writeRows(ctx, rows) {
+    var store = memory();
+    if (!store) return;
+    try {
+      if (rows.length) store.setItem(indexKey(ctx), JSON.stringify(rows));
+      else store.removeItem(indexKey(ctx));
+    } catch (err) { /* the files remain; the next load rebuilds the index from disk */ }
+  }
+
+  function packPath(ctx, file) {
+    return ctx.pack ? ctx.pack + "/" + file : file;
+  }
+
+  function entryOf(ctx, row) {
+    return {
+      key: row.file,
+      file: row.file,
+      hash: row.hash,
+      grant_id: ctx.grant,
+      grant_path: packPath(ctx, row.file),
+      index_key: indexKey(ctx),
+      offset: Number(row.offset) || 0,
+      savedAt: String(row.saved_at || ""),
+      item: {
+        src: ctx.base + row.file,
+        mime: String(row.mime || ""),
+        sourceUrl: String(row.source_url || ""),
+      },
+    };
+  }
+
+  function fileName(ctx, hash, mime) {
+    return "saved-" + ctx.slug + "-" + ctx.wordHash + "-" + hash + "." + (EXTENSIONS[mime] || "webp");
   }
 
   function normalizeOffset(value) {
@@ -77,45 +168,274 @@
     return Math.min(MAX_OFFSET, Math.floor(offset));
   }
 
-  function offsetOf(row) {
-    var value = row && row.value ? row.value : {};
-    return normalizeOffset(value.search_offset);
-  }
-
-  function rowValue(word, index, item, offset, now) {
+  function rowFor(ctx, hash, mime, options) {
+    var opts = options || {};
     return {
-      image_key: contentKey(word, item.dataUrl),
-      word_key: keyOf(word),
-      word: String(word == null ? "" : word).trim(),
-      index: index,
-      mime: item.mime,
-      data_url: item.dataUrl,
-      source_url: item.sourceUrl,
-      search_offset: offset,
-      saved_at: new Date(now == null ? Date.now() : now).toISOString(),
+      file: ctx.dir + "/" + fileName(ctx, hash, mime),
+      hash: hash,
+      mime: mime,
+      offset: normalizeOffset(opts.offset),
+      saved_at: new Date(opts.now == null ? Date.now() : opts.now).toISOString(),
+      source_url: typeof opts.sourceUrl === "string" ? opts.sourceUrl : "",
     };
   }
 
-  function rowToEntry(row) {
-    if (!row || !row.value) return null;
-    var value = row.value;
-    if (typeof value.word_key !== "string" || value.word_key !== keyOf(value.word)) return null;
-    var index = Number(value.index);
-    if (!isFinite(index) || index < 0 || index >= MAX_IMAGES) return null;
-    var item = normalizeItem({
-      data_url: value.data_url,
-      mime: value.mime,
-      source_url: value.source_url,
+  function decode(dataUrl) {
+    var binary = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  function mimeOf(dataUrl) {
+    return dataUrl.slice(5, dataUrl.indexOf(";"));
+  }
+
+  function localOnlyError() {
+    var err = new Error("Choose a local data folder to save images on this computer.");
+    err.code = "LOCAL_ONLY";
+    return err;
+  }
+
+  function isMissing(err) {
+    return !!err && (err.status === 404 || err.code === "HTTP_404" || err.code === "ENOENT");
+  }
+
+  /** Reconcile the stored index with the files actually in the folder. */
+  async function syncFromDisk(ctx) {
+    var api = localData();
+    if (!api) return readRows(ctx);
+    var listing;
+    try {
+      listing = await api.files(ctx.grant, packPath(ctx, ctx.dir));
+    } catch (err) {
+      return readRows(ctx); // an unreadable folder must not look like a wipe
+    }
+    if (!Array.isArray(listing)) return readRows(ctx);
+    var names = new Set();
+    listing.forEach(function (entry) {
+      if (entry && entry.type === "file") names.add(String(entry.name || ""));
     });
-    if (!item) return null;
+    var rows = readRows(ctx).filter(function (row) {
+      return names.has(row.file.split("/").pop());
+    });
+    var known = new Set(rows.map(function (row) { return row.file; }));
+    var prefix = "saved-" + ctx.slug + "-" + ctx.wordHash + "-";
+    listing.forEach(function (entry) {
+      if (!entry || entry.type !== "file") return;
+      var name = String(entry.name || "");
+      if (name.indexOf(prefix) !== 0) return;
+      var match = SAVED_FILE.exec(name);
+      if (!match) return;
+      var file = ctx.dir + "/" + name;
+      if (known.has(file)) return;
+      var ext = match[3];
+      rows.push({
+        file: file,
+        hash: match[2],
+        mime: ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "image/" + ext,
+        offset: 0,
+        saved_at: "",
+        source_url: "",
+      });
+    });
+    writeRows(ctx, rows);
+    return rows;
+  }
+
+  /**
+   * Saved images for one word, oldest first. `options.migrate` also moves that word's
+   * rows from the pre-file server collection into the folder and removes them there;
+   * only the popup asks for that, so card rendering stays a purely local read.
+   */
+  async function load(word, options) {
+    var ctx = contextOf(word);
+    if (!ctx) return { entries: [] };
+    if (options && options.migrate) {
+      try { await migrateLegacy(ctx); } catch (err) { /* keep whatever is already local */ }
+    }
+    var rows = await syncFromDisk(ctx);
+    rows.sort(function (a, b) {
+      var at = String(a.saved_at || "");
+      var bt = String(b.saved_at || "");
+      if (at && bt && at !== bt) return at < bt ? -1 : 1;
+      return String(a.file).localeCompare(String(b.file));
+    });
+    return { entries: rows.map(function (row) { return entryOf(ctx, row); }) };
+  }
+
+  /** Move one word's legacy server rows into the folder, then delete them. */
+  async function migrateLegacy(ctx) {
+    var store = memory();
+    var bridge = bridgeApi();
+    var api = bridge && bridge.storage;
+    if (!store || !api) return;
+    var flag = MIGRATED_PREFIX + ctx.datasetId + ":" + ctx.wordId;
+    try {
+      if (store.getItem(flag)) return;
+    } catch (err) {
+      return;
+    }
+    var page;
+    try {
+      page = await api.query(LEGACY_COLLECTION, {
+        filter: { field: "word_key", op: "eq", value: ctx.wordKey },
+        limit: MAX_IMAGES * 4,
+      });
+    } catch (err) {
+      return; // the server may be unreachable; the rows stay and this runs again later
+    }
+    var legacy = (page && page.items) || [];
+    var rows = await syncFromDisk(ctx);
+    var pending = 0;
+    for (var i = 0; i < legacy.length; i += 1) {
+      var row = legacy[i];
+      var value = (row && row.value) || {};
+      var dataUrl = value.data_url;
+      if (typeof dataUrl !== "string" || !DATA_URL.test(dataUrl)) continue;
+      try {
+        var hash = digest(dataUrl);
+        var known = rows.some(function (saved) { return saved.hash === hash; });
+        if (!known) {
+          if (rows.length >= MAX_IMAGES) continue; // keep the server copy rather than lose it
+          var bytes = decode(dataUrl);
+          if (bytes.length > MAX_BYTES) continue;
+          var target = rowFor(ctx, hash, mimeOf(dataUrl), {
+            offset: value.search_offset,
+            sourceUrl: value.source_url,
+            now: Date.now(),
+          });
+          rows.push(target);
+          writeRows(ctx, rows);
+          try {
+            await basicWrite(ctx, target, bytes);
+          } catch (err) {
+            rows.pop();
+            writeRows(ctx, rows);
+            throw err;
+          }
+        }
+        try {
+          await api.remove(LEGACY_COLLECTION, row.key, row.row_version);
+        } catch (err) { /* a row that stays is skipped next time */ }
+      } catch (err) {
+        pending += 1;
+      }
+    }
+    if (!pending) {
+      try { store.setItem(flag, "1"); } catch (err) { /* retried next open */ }
+    }
+  }
+
+  async function basicWrite(ctx, row, bytes) {
+    var api = localData();
+    if (!api) throw localOnlyError();
+    await api.writeImage(ctx.grant, packPath(ctx, row.file), bytes);
+  }
+
+  /**
+   * Save one image, keeping at most MAX_IMAGES files for the word.
+   *
+   * The same image is never stored twice. When a fourth distinct image is saved, one
+   * already-saved image is removed at random so the newest choice always gets a slot.
+   * An oversized image is rejected before anything is evicted.
+   */
+  async function saveCapped(word, index, item, options) {
+    var opts = options || {};
+    var ctx = contextOf(word);
+    if (!ctx) throw localOnlyError();
+    var dataUrl = item && typeof item.dataUrl === "string"
+      ? item.dataUrl
+      : item && typeof item.data_url === "string" ? item.data_url : "";
+    if (!DATA_URL.test(dataUrl)) {
+      return { entry: null, evicted: [], duplicate: false, tooLarge: false };
+    }
+    var mime = mimeOf(dataUrl);
+    if (item && typeof item.mime === "string" && item.mime && item.mime !== mime) {
+      return { entry: null, evicted: [], duplicate: false, tooLarge: false };
+    }
+    var bytes;
+    try {
+      bytes = decode(dataUrl);
+    } catch (err) {
+      return { entry: null, evicted: [], duplicate: false, tooLarge: false };
+    }
+    if (bytes.length > MAX_BYTES) {
+      return { entry: null, evicted: [], duplicate: false, tooLarge: true };
+    }
+
+    var hash = digest(dataUrl);
+    var rows = await syncFromDisk(ctx);
+    var same = rows.filter(function (row) { return row.hash === hash; })[0] || null;
+    if (same) {
+      return { entry: entryOf(ctx, same), evicted: [], duplicate: true, tooLarge: false };
+    }
+
+    var random = typeof opts.random === "function" ? opts.random : Math.random;
+    var remaining = rows.slice();
+    var evicted = [];
+    while (remaining.length >= MAX_IMAGES) {
+      var pick = Math.floor(random() * remaining.length);
+      if (!isFinite(pick) || pick < 0) pick = 0;
+      if (pick >= remaining.length) pick = remaining.length - 1;
+      var victim = remaining.splice(pick, 1)[0];
+      await removeOne(entryOf(ctx, victim));
+      evicted.push(entryOf(ctx, victim));
+    }
+
+    var row = rowFor(ctx, hash, mime, {
+      offset: opts.offset,
+      now: opts.now,
+      sourceUrl: item && item.sourceUrl,
+    });
+    var next = remaining.concat([row]);
+    writeRows(ctx, next);
+    try {
+      await basicWrite(ctx, row, bytes);
+    } catch (err) {
+      writeRows(ctx, remaining);
+      throw err;
+    }
     return {
-      key: row.key,
-      rowVersion: row.row_version,
-      index: Math.floor(index),
-      offset: offsetOf(row),
-      savedAt: typeof value.saved_at === "string" ? value.saved_at : "",
-      item: item,
+      entry: entryOf(ctx, row),
+      evicted: evicted,
+      duplicate: false,
+      tooLarge: false,
     };
+  }
+
+  /** Remove one saved image. A file already gone counts as removed. */
+  async function removeOne(entry) {
+    if (!entry || typeof entry.file !== "string" || !entry.grant_id) return false;
+    var api = localData();
+    if (!api) throw new Error("Local folder access is unavailable.");
+    try {
+      await api.removeImage(entry.grant_id, entry.grant_path || entry.file);
+    } catch (err) {
+      if (!isMissing(err)) throw err;
+    }
+    var store = memory();
+    if (store && entry.index_key) {
+      try {
+        var rows = JSON.parse(store.getItem(entry.index_key) || "[]");
+        if (Array.isArray(rows)) {
+          var next = rows.filter(function (row) { return row && row.file !== entry.file; });
+          if (next.length) store.setItem(entry.index_key, JSON.stringify(next));
+          else store.removeItem(entry.index_key);
+        }
+      } catch (err) { /* the file is gone; a stale row is dropped on the next load */ }
+    }
+    return true;
+  }
+
+  /** Remove every saved image for one word. */
+  async function clear(word, options) {
+    var loaded = await load(word, options);
+    var removed = 0;
+    for (var i = 0; i < loaded.entries.length; i += 1) {
+      if (await removeOne(loaded.entries[i])) removed += 1;
+    }
+    return removed;
   }
 
   /** Offset for the next Try again: one batch past the newest saved image. */
@@ -129,157 +449,17 @@
     return (highest + MAX_IMAGES) % (MAX_OFFSET + 1);
   }
 
-  async function load(word, storage) {
-    var api = storage || storageApi();
-    var key = keyOf(word);
-    if (!api || !key) return { entries: [] };
-    var page = await api.query(COLLECTION, {
-      filter: { field: "word_key", op: "eq", value: key },
-      order: { field: "saved_at", direction: "asc" },
-      limit: LOAD_LIMIT,
-    });
-    var rows = (page && page.items) || [];
-    var entries = [];
-    rows.forEach(function (row) {
-      var entry = rowToEntry(row);
-      if (entry) entries.push(entry);
-    });
-    return { entries: entries };
-  }
-
-  function isMissing(err) {
-    return !!err && (err.status === 404 || err.code === "HTTP_404");
-  }
-
-  function isConflict(err) {
-    return !!err && (err.status === 409 || err.code === "HTTP_409");
-  }
-
-  /** Write one row. Content keys make this idempotent for the same image. */
-  async function writeOne(word, index, item, offset, now, api) {
-    var value = rowValue(word, index, item, offset, now);
-    if (byteLength(JSON.stringify(value)) > MAX_ROW_BYTES) return null;
-    var existing = null;
-    try {
-      existing = await api.get(COLLECTION, value.image_key);
-    } catch (err) {
-      if (!isMissing(err)) throw err;
-    }
-    var row;
-    try {
-      row = await api.put(COLLECTION, value.image_key, value, existing ? existing.row_version : null);
-    } catch (err) {
-      if (!isConflict(err)) throw err;
-      var current = await api.get(COLLECTION, value.image_key);
-      row = await api.put(COLLECTION, value.image_key, value, current ? current.row_version : null);
-    }
-    return {
-      key: value.image_key,
-      rowVersion: row && row.row_version != null ? row.row_version : null,
-      index: index,
-      offset: value.search_offset,
-      savedAt: value.saved_at,
-      item: item,
-    };
-  }
-
-  /** Remove one saved image. A row already gone counts as removed. */
-  async function removeOne(entry, options) {
-    var opts = options || {};
-    var api = opts.storage || storageApi();
-    if (!api) throw new Error("Storage is not available.");
-    if (!entry || typeof entry.key !== "string" || !entry.key) return false;
-    try {
-      await api.remove(COLLECTION, entry.key, entry.rowVersion == null ? null : entry.rowVersion);
-      return true;
-    } catch (err) {
-      if (isMissing(err)) return true;
-      if (!isConflict(err)) throw err;
-      var current = null;
-      try {
-        current = await api.get(COLLECTION, entry.key);
-      } catch (readErr) {
-        if (isMissing(readErr)) return true;
-        throw readErr;
-      }
-      if (!current) return true;
-      await api.remove(COLLECTION, entry.key, current.row_version);
-      return true;
-    }
-  }
-
-  /** Remove every saved image for one word. */
-  async function clear(word, options) {
-    var opts = options || {};
-    var api = opts.storage || storageApi();
-    if (!api) throw new Error("Storage is not available.");
-    var loaded = await load(word, api);
-    var removed = 0;
-    for (var i = 0; i < loaded.entries.length; i += 1) {
-      if (await removeOne(loaded.entries[i], { storage: api })) removed += 1;
-    }
-    return removed;
-  }
-
-  /**
-   * Save one image, keeping at most MAX_IMAGES rows for the word.
-   *
-   * The same image is never stored twice. When a fourth distinct image is saved, one
-   * already-saved image is removed at random so the newest choice always gets a slot.
-   * An oversized image is rejected before anything is evicted.
-   */
-  async function saveCapped(word, index, item, options) {
-    var opts = options || {};
-    var api = opts.storage || storageApi();
-    if (!api) throw new Error("Storage is not available.");
-    var normalized = normalizeItem(item);
-    if (!normalized) {
-      return { entry: null, evicted: [], duplicate: false, tooLarge: false };
-    }
-    var offset = normalizeOffset(opts.offset);
-    var value = rowValue(word, index, normalized, offset, opts.now);
-    if (byteLength(JSON.stringify(value)) > MAX_ROW_BYTES) {
-      return { entry: null, evicted: [], duplicate: false, tooLarge: true };
-    }
-
-    var loaded = await load(word, api);
-    var same = null;
-    loaded.entries.forEach(function (entry) {
-      if (!same && entry.item.dataUrl === normalized.dataUrl) same = entry;
-    });
-    if (same) {
-      return { entry: same, evicted: [], duplicate: true, tooLarge: false };
-    }
-
-    var random = typeof opts.random === "function" ? opts.random : Math.random;
-    var remaining = loaded.entries.slice();
-    var evicted = [];
-    while (remaining.length >= MAX_IMAGES) {
-      var pick = Math.floor(random() * remaining.length);
-      if (!isFinite(pick) || pick < 0) pick = 0;
-      if (pick >= remaining.length) pick = remaining.length - 1;
-      var victim = remaining.splice(pick, 1)[0];
-      await removeOne(victim, { storage: api });
-      evicted.push(victim);
-    }
-
-    var entry = await writeOne(word, index, normalized, offset, opts.now, api);
-    return { entry: entry, evicted: evicted, duplicate: false, tooLarge: false };
-  }
-
   return {
-    COLLECTION: COLLECTION,
     MAX_IMAGES: MAX_IMAGES,
-    MAX_ROW_BYTES: MAX_ROW_BYTES,
     MAX_OFFSET: MAX_OFFSET,
+    MAX_BYTES: MAX_BYTES,
     keyOf: keyOf,
-    contentKey: contentKey,
-    normalizeItem: normalizeItem,
-    rowToEntry: rowToEntry,
-    nextOffset: nextOffset,
+    digest: digest,
+    supported: supported,
     load: load,
     removeOne: removeOne,
     clear: clear,
     saveCapped: saveCapped,
+    nextOffset: nextOffset,
   };
 });

@@ -116,6 +116,9 @@ test("loadDataset uses the pack relative paths and a slash-terminated media base
       "ext://u1.vocab4k-ai/__localdata/g1/book-4/",
     );
     assert.equal(loaded.meta.dataset_id, "vocab4k-book-4");
+    // Cards carry where a saved image belongs: the grant and the pack inside it.
+    assert.equal(loaded.meta.grant_id, "g1");
+    assert.equal(loaded.meta.pack_rel, "book-4");
   });
 });
 

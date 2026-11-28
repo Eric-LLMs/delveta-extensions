@@ -5,9 +5,11 @@
  * it never assigns a remote URL to an <img> and never injects HTML from the response.
  *
  * Opening a word shows its saved images first and fills the remaining slots with search
- * suggestions. Saving is per image and capped at three: a fourth image replaces a
- * randomly chosen saved one. Try again shows a completely fresh window; those images
- * are not stored unless the user saves one, so closing the popup discards them.
+ * suggestions. A saved image is a file in the user's local data folder, so it appears
+ * from the same address as the packaged illustration. Saving is per image and capped at
+ * three: a fourth image replaces a randomly chosen saved one. Try again shows a fresh
+ * search window; those images are not stored unless the user saves one, so closing the
+ * popup discards them.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -16,7 +18,7 @@
   "use strict";
 
   var MAX_IMAGES = 3;
-  var DATA_URL = /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+  var DATA_URL = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
   function query(word) {
     var value = word && typeof word === "object" ? word.word : word;
@@ -50,19 +52,23 @@
   function store() {
     var global = typeof globalThis !== "undefined" ? globalThis : null;
     if (global && global.VocabWordImages) return global.VocabWordImages;
-    if (typeof window !== "undefined" && window.VocabWordImages) {
-      return window.VocabWordImages;
-    }
+    if (typeof window !== "undefined" && window.VocabWordImages) return window.VocabWordImages;
     return null;
   }
 
-  function itemOf(entry) {
-    return {
-      dataUrl: entry.item.dataUrl,
-      mime: entry.item.mime,
-      sourceUrl: entry.item.sourceUrl,
-      offset: entry.offset,
-    };
+  function digestOf(dataUrl) {
+    var api = store();
+    if (api && typeof api.digest === "function") return api.digest(dataUrl);
+    var value = 2166136261;
+    for (var i = 0; i < dataUrl.length; i += 1) {
+      value ^= dataUrl.charCodeAt(i);
+      value = Math.imul(value, 16777619);
+    }
+    return (value >>> 0).toString(16).padStart(8, "0");
+  }
+
+  function sourceOf(item) {
+    return item.src || item.dataUrl || "";
   }
 
   function close(dialog) {
@@ -73,6 +79,12 @@
   }
 
   function errorText(err) {
+    if (err && err.code === "LOCAL_ONLY") {
+      return "Choose a local data folder to save images on this computer.";
+    }
+    if (err && err.code === "PERMISSION_DENIED") {
+      return "This extension is not allowed to write to the local folder.";
+    }
     if (err && err.unavailable) return "Image search is unavailable.";
     var code = err && err.code;
     if (code === "HTTP_403") return "Image search is not permitted for this extension.";
@@ -82,15 +94,16 @@
   }
 
   function buildDialog(word, options) {
+    var text = query(word);
     var dialog = element("dialog", "image-dialog");
     dialog.setAttribute("aria-labelledby", "image-dialog-title");
 
     var head = element("div", "image-dialog-head");
     var titleBlock = element("div");
-    var title = element("h2", null, "Images for “" + word + "”");
+    var title = element("h2", null, "Images for “" + text + "”");
     title.id = "image-dialog-title";
     titleBlock.appendChild(title);
-    titleBlock.appendChild(element("p", "muted small", "Web image results"));
+    titleBlock.appendChild(element("p", "muted small", "Saved images and web results"));
     var closeButton = element("button", "image-dialog-close", "×");
     closeButton.type = "button";
     closeButton.setAttribute("aria-label", "Close");
@@ -127,18 +140,19 @@
 
     var api = store();
     var cards = [];              // [{index, item, entry, button}]
-    var savedEntries = [];       // authoritative saved rows for this word
+    var savedEntries = [];       // authoritative saved files for this word
     var mode = "local";          // "local" (saved + fillers) or "fresh" (Try again)
     var searchOffset = 0;        // offset for the next host search window
     var busy = false;
+    var runToken = 0;            // a newer run (or Try again) invalidates older work
 
-    function notify(text) {
-      if (typeof options.notify === "function") options.notify(text);
+    function notify(msg) {
+      if (typeof options.notify === "function") options.notify(msg);
     }
 
-    function showStatus(text) {
+    function showStatus(msg) {
       status.hidden = false;
-      status.textContent = text;
+      status.textContent = msg;
     }
 
     function hideStatus() {
@@ -151,8 +165,8 @@
       card.button.classList.toggle("is-saved", !!card.entry);
       card.button.setAttribute("aria-pressed", card.entry ? "true" : "false");
       card.button.title = card.entry
-        ? "Remove this image from local storage"
-        : "Keep this image locally";
+        ? "Remove this image from the local folder"
+        : "Keep this image in the local folder";
     }
 
     function refreshStatus() {
@@ -162,7 +176,7 @@
       }
       if (!cards.length) return;
       var savedShown = cards.filter(function (card) { return !!card.entry; }).length;
-      if (savedShown === cards.length) showStatus("Saved locally");
+      if (savedShown === cards.length) showStatus("Saved in the local folder");
       else if (savedShown > 0) showStatus(savedShown + " of " + cards.length + " images saved");
       else hideStatus();
     }
@@ -176,8 +190,8 @@
       };
       var figure = element("figure", "image-dialog-card");
       var img = element("img");
-      img.src = card.item.dataUrl;
-      img.alt = "Image " + (index + 1) + " for " + word;
+      img.src = sourceOf(card.item);
+      img.alt = "Image " + (index + 1) + " for " + text;
       img.loading = "lazy";
       img.referrerPolicy = "no-referrer";
       var caption = element("figcaption", "image-dialog-caption");
@@ -209,11 +223,19 @@
     async function loadSaved() {
       if (!api) return savedEntries;
       try {
-        savedEntries = (await api.load(word)).entries;
+        savedEntries = (await api.load(word, { migrate: true })).entries;
       } catch (err) {
         // Keep the last known set; a transient read failure must not look like a wipe.
       }
       return savedEntries;
+    }
+
+    function savedHashes() {
+      var out = new Set();
+      savedEntries.forEach(function (entry) {
+        if (entry.hash) out.add(entry.hash);
+      });
+      return out;
     }
 
     async function searchWindow(exclude, want) {
@@ -227,16 +249,18 @@
       var out = [];
       for (var round = 0; round < 3 && out.length < want; round += 1) {
         var offset = searchOffset;
-        var result = await bridge.search(word, { count: MAX_IMAGES, offset: offset });
+        var result = await bridge.search(text, { count: MAX_IMAGES, offset: offset });
         searchOffset = (offset + MAX_IMAGES) % ceiling;
         var items = images(result);
         if (!items.length) break;
         items.forEach(function (item) {
           if (out.length >= want) return;
-          if (exclude.has(item.dataUrl)) return;
+          var hash = digestOf(item.dataUrl);
+          if (exclude.has(hash)) return;
           for (var i = 0; i < out.length; i += 1) {
-            if (out[i].dataUrl === item.dataUrl) return;
+            if (digestOf(out[i].dataUrl) === hash) return;
           }
+          item.hash = hash;
           item.offset = offset;
           out.push(item);
         });
@@ -247,7 +271,7 @@
     async function toggle(card) {
       if (busy) return;
       if (!api) {
-        notify("Storage is unavailable.");
+        notify("Saved images are unavailable.");
         return;
       }
       busy = true;
@@ -257,13 +281,13 @@
           await api.removeOne(card.entry);
           card.entry = null;
           await loadSaved();
-          notify("Image removed from local storage.");
+          notify("Image removed from the local folder.");
         } else {
           var result = await api.saveCapped(word, card.index, card.item, {
             offset: card.item.offset,
           });
           if (result.tooLarge) {
-            notify("That image is too large to save locally.");
+            notify("That image is too large to save.");
             return;
           }
           card.entry = result.entry;
@@ -278,21 +302,45 @@
           else if (result.evicted && result.evicted.length) {
             notify("Image saved; an older saved image was replaced.");
           } else {
-            notify("Image saved locally.");
+            notify("Image saved next to the course images.");
           }
         }
         refreshStatus();
       } catch (err) {
-        notify(card.entry ? "Could not remove that image." : "Could not save that image.");
+        if (card.entry) notify("Could not remove that image.");
+        else notify(errorText(err));
       } finally {
         busy = false;
         cards.forEach(updateCard);
       }
     }
 
+    // Suggestion slots for a word that already has saved files. Failures are
+    // silent: the saved files stay usable with no web results.
+    async function fillSuggestions(shown, token) {
+      var fillers;
+      try {
+        fillers = await searchWindow(savedHashes(), MAX_IMAGES - shown.length);
+      } catch (err) {
+        return;
+      }
+      if (token !== runToken) return; // a newer run owns the grid now
+      var room = MAX_IMAGES - cards.length;
+      fillers.slice(0, Math.max(0, room)).forEach(function (item) {
+        var built = buildCard({ item: item, entry: null }, cards.length);
+        cards.push(built.card);
+        grid.appendChild(built.figure);
+      });
+      if (cards.length) {
+        grid.hidden = false;
+        refreshStatus();
+      }
+    }
+
     async function run(forceSearch) {
       if (busy) return;
       busy = true;
+      var token = ++runToken;
       retry.disabled = true;
       cards.forEach(updateCard);
       showStatus(forceSearch ? "Searching for images…" : "Loading images…");
@@ -300,28 +348,28 @@
       try {
         if (!forceSearch) {
           await loadSaved();
+          if (token !== runToken) return;
           var shown = savedEntries.slice(0, MAX_IMAGES);
           searchOffset = api ? api.nextOffset(savedEntries) : 0;
-          var fillers = [];
-          if (shown.length < MAX_IMAGES) {
-            var excludeSaved = new Set();
-            savedEntries.forEach(function (entry) {
-              excludeSaved.add(entry.item.dataUrl);
-            });
-            try {
-              fillers = await searchWindow(excludeSaved, MAX_IMAGES - shown.length);
-            } catch (err) {
-              // Suggestions are optional when saved images already cover the word.
-              if (!shown.length) throw err;
-            }
+          if (shown.length) {
+            // Saved files live in the user's folder, so they are on screen at once.
+            // The remaining slots fill in when the host search returns.
+            render(shown.map(function (entry) {
+              return { item: entry.item, entry: entry };
+            }), "local");
+            retry.hidden = false;
+            busy = false;
+            cards.forEach(updateCard);
+            retry.disabled = false;
+            if (shown.length < MAX_IMAGES) fillSuggestions(shown, token);
+            return;
           }
-          if (shown.length || fillers.length) {
-            var specs = shown.map(function (entry) {
-              return { item: itemOf(entry), entry: entry };
-            }).concat(fillers.map(function (item) {
+          var fillers = await searchWindow(savedHashes(), MAX_IMAGES);
+          if (token !== runToken) return;
+          if (fillers.length) {
+            render(fillers.map(function (item) {
               return { item: item, entry: null };
-            }));
-            render(specs, "local");
+            }), "local");
             retry.hidden = false;
             return;
           }
@@ -332,17 +380,15 @@
 
         // Try again is a completely fresh window: never reuse a saved image or one
         // already on screen. Nothing here is stored unless the user saves it.
-        var excludeFresh = new Set();
-        savedEntries.forEach(function (entry) {
-          excludeFresh.add(entry.item.dataUrl);
-        });
+        var excludeFresh = savedHashes();
         cards.forEach(function (card) {
-          excludeFresh.add(card.item.dataUrl);
+          excludeFresh.add(digestOf(sourceOf(card.item)));
         });
         var previousCards = cards;
         var previousMode = mode;
         try {
           var fresh = await searchWindow(excludeFresh, MAX_IMAGES);
+          if (token !== runToken) return;
           if (!fresh.length) {
             if (previousCards.length) {
               cards = previousCards;
@@ -380,7 +426,7 @@
 
     retry.addEventListener("click", function () { run(true); });
     browser.addEventListener("click", function () {
-      if (typeof options.openExternal === "function") options.openExternal(word);
+      if (typeof options.openExternal === "function") options.openExternal(text);
     });
     dialog._run = function () { return run(false); };
     return dialog;
@@ -388,13 +434,12 @@
 
   function open(word, options) {
     var opts = options || {};
-    var text = query(word);
-    if (!text) {
+    if (!query(word)) {
       if (typeof opts.notify === "function") opts.notify("No word to search.");
       return Promise.resolve(null);
     }
     if (typeof document === "undefined") return Promise.resolve(null);
-    var dialog = buildDialog(text, opts);
+    var dialog = buildDialog(word, opts);
     document.body.appendChild(dialog);
     if (typeof dialog.showModal === "function") {
       try { dialog.showModal(); } catch (err) { dialog.setAttribute("open", ""); }

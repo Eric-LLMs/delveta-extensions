@@ -196,6 +196,10 @@
         isDemo: false,
         media_base: mediaBase(grantId, pack.rel),
         record_count: pack.record_count || dataset.items.length,
+        // Saved images are written back into this pack, so every card carries the
+        // grant and the pack's path relative to the granted folder.
+        grant_id: grantId,
+        pack_rel: pack.rel,
       },
     };
   }

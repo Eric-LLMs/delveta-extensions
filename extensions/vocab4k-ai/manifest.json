@@ -4,7 +4,7 @@
   "host_api_version": "1.0",
   "id": "vocab4k-ai",
   "name": "Vocabulary 4K",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "entry": "index.html",
   "permissions": [
     "storage.read",
@@ -14,7 +14,8 @@
     "images.search",
     "datapacks.read",
     "datapacks.write",
-    "local_data.read"
+    "local_data.read",
+    "local_data.write"
   ],
   "assets": {
     "media_root": "ui/media"

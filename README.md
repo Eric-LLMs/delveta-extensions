@@ -85,6 +85,11 @@ extension's own origin. The word database, images and audio stay on the device, 
 favourites and progress still use the account. A new computer has no grant, so the
 folder must be chosen again there.
 
+A package that also declares `local_data.write` may store images the user saves next
+to that folder, as `saved-*` files beside the packaged media. Writes are limited to
+that name pattern, to existing folders, and to bounded raster images, so packaged
+media can never be replaced.
+
 ## Documentation
 
 | Document | Covers |

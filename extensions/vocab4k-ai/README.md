@@ -30,8 +30,8 @@ host serves the package inside an isolated `ext://` frame and exposes the Bridge
 | `ui/app.js` | application wiring and view routing |
 | `ui/store.js` | storage access and progress persistence |
 | `ui/word_marks.js` | stars, tags and notes persistence for `word_marks` |
-| `ui/word_images.js` | saved web images for one word in `word_images` |
-| `ui/image_popup.js` | in-plugin image popup; reads saved images before asking the host |
+| `ui/word_images.js` | saved web images as files in the user's course folder |
+| `ui/image_popup.js` | in-plugin image popup; reads saved files before asking the host |
 | `ui/favorites_model.js` | filtering, sorting, grouping and playback order |
 | `ui/note_markdown.js` | safe Markdown rendering for word notes |
 | `ui/scheduler.js` | spaced-review scheduling |
@@ -57,14 +57,20 @@ Storage collections:
 - `progress_summary` — per-dataset aggregates;
 - `word_marks` — one row per rated, tagged or annotated word: stars (0–5), tags and a
   Markdown note. A word is a favorite while it has at least one star;
-- `word_images` — one row per saved web image, keyed by the image itself, with the card
-  position and the search offset it came from. A word keeps at most three saved images;
-  saving a fourth replaces a random older one. The popup shows saved images first and
-  asks the host only to fill the remaining slots; Try again shows a fresh set that is
-  discarded unless saved. The Images setting in the card settings popover draws those
-  saved images on the card itself when it is Show, in one row after the packaged
-  illustration; Hide keeps only the packaged illustration. The popover opens from the
-  small gear in the header and also holds the Word, Example and Chinese settings.
+- saved images are files in the user's course folder, next to the packaged media:
+  `media/<unit>/saved-<word>-<word hash>-<image hash>.<ext>`. The card and the popup
+  read them from the same local address as the textbook illustration, so no account
+  round trip is involved. A word keeps at most three; saving a fourth replaces a
+  random older one. The popup shows saved images first and asks the host only to fill
+  the remaining slots; Try again shows a fresh set that is discarded unless saved.
+  The Images setting in the card settings popover draws those saved images on the
+  card itself when it is Show, in one row after the packaged illustration; Hide keeps
+  only the packaged illustration. The popover opens from the small gear in the header
+  and also holds the Word, Example and Chinese settings.
+
+  Saving needs a local course folder. The `word_images` collection stays declared so
+  the first open of a word can move rows written by earlier versions into the folder;
+  every migrated row is deleted from the account afterwards.
 
 Progress and word marks are keyed by `dataset_id` plus word id. Re-importing or deleting
 a Data Pack does not delete review history or marks; importing the same `dataset_id`
@@ -73,7 +79,7 @@ relinks both. A word’s tags and note are kept when its stars are cleared.
 ## Permissions
 
 `storage.read`, `storage.write`, `agent.invoke`, `datapacks.read`, `datapacks.write`,
-`external_links`, `images.search`.
+`external_links`, `images.search`, `local_data.read`, `local_data.write`.
 
 Installing grants nothing; the user grants these and enables the extension.
 

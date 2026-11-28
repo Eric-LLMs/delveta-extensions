@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.8.0
+
+- saved images are written into the chosen course folder as `saved-*` files beside
+  the packaged media, so they load from the same local address and no longer cost an
+  account round trip;
+- saving needs the new `local_data.write` permission and a local course folder; the
+  desktop writes only bounded raster images and never touches packaged media;
+- images saved by earlier versions are moved from the `word_images` collection into
+  the folder the first time a word is opened, and the server rows are removed;
+- the popup shows saved images as soon as it opens; web suggestions fill the
+  remaining slots when the search returns;
+- works whether the chosen folder is the course folder itself or a folder that
+  contains several course folders.
+
 ## 1.6.0
 
 - runs from a package installed on the user's computer: the UI, business logic,

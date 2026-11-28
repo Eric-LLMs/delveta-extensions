@@ -318,6 +318,8 @@
       imported_at: meta.imported_at || null,
       isDemo: Boolean(meta.isDemo),
       media_base: meta.media_base || "",
+      grant_id: meta.grant_id || "",
+      pack_rel: meta.pack_rel || "",
       dataset_version: raw.dataset_version || "unknown",
       record_count: Number(meta.record_count) || (raw.items || []).length,
       items: [],
@@ -330,6 +332,8 @@
         _dataset_id: datasetId,
         _dataset_title: source.title,
         _media_base: source.media_base,
+        _grant_id: source.grant_id,
+        _pack_rel: source.pack_rel,
         _key: VocabStore.keyFor(datasetId, item.word_id),
         _unit_id: datasetId + "::" + item.unit_key,
       });
@@ -1011,7 +1015,7 @@
           toast("Image search is unavailable.");
           return;
         }
-        VocabImagePopup.open(word.word, {
+        VocabImagePopup.open(word, {
           notify: toast,
           openExternal: function (value) {
             if (window.VocabGoogleImages) {
@@ -1489,7 +1493,7 @@
       if (!window.VocabWordImages || typeof VocabWordImages.load !== "function") return;
       var pending;
       try {
-        pending = VocabWordImages.load(word.word);
+        pending = VocabWordImages.load(word);
       } catch (err) {
         return;
       }
@@ -1500,9 +1504,9 @@
         if (!entries.length) return;
         var saved = 0;
         entries.slice(0, 3).forEach(function (entry, index) {
-          if (!entry || !entry.item || typeof entry.item.dataUrl !== "string") return;
+          if (!entry || !entry.item || typeof entry.item.src !== "string") return;
           var savedImg = h("img", {
-            src: entry.item.dataUrl,
+            src: entry.item.src,
             alt: "Saved image " + (index + 1) + " for " + word.word,
             loading: "lazy",
           });
