@@ -8,7 +8,7 @@
  * suggestions. A saved image is a file in the user's local data folder, so it appears
  * from the same address as the packaged illustration. Saving is per image and capped at
  * three: a fourth image replaces a randomly chosen saved one. The host searches once
- * per phrase and keeps that candidate pool, so Try again rotates inside it instead of
+ * per word and keeps that candidate pool, so Try again rotates inside it instead of
  * searching again; those images are not stored unless the user saves one, so closing
  * the popup discards them.
  */
@@ -24,16 +24,6 @@
   function query(word) {
     var value = word && typeof word === "object" ? word.word : word;
     return String(value == null ? "" : value).trim();
-  }
-
-  // A bare vocabulary word returns whatever else shares the string: "apple" is a laptop
-  // brand before it is fruit, and a game character can outrank the concept. One context
-  // word keeps the engine on the meaning; the dialog title still shows the plain word.
-  var SEARCH_CONTEXT = " illustration";
-
-  function searchPhrase(word) {
-    var text = query(word);
-    return text ? text + SEARCH_CONTEXT : text;
   }
 
   function images(result) {
@@ -106,7 +96,6 @@
 
   function buildDialog(word, options) {
     var text = query(word);
-    var phrase = searchPhrase(word);
     var dialog = element("dialog", "image-dialog");
     dialog.setAttribute("aria-labelledby", "image-dialog-title");
 
@@ -249,7 +238,7 @@
       return out;
     }
 
-    // The host searches a phrase once and keeps that candidate pool; later calls rotate
+    // The host searches a word once and keeps that candidate pool; later calls rotate
     // inside it without going back to the engines. Only saved files are excluded here,
     // because they live in the local folder rather than in the pool. A second call tops
     // up the grid when dead links or that exclusion left the first one short.
@@ -263,7 +252,7 @@
       var exclude = savedHashes();
       var out = [];
       for (var round = 0; round < 2 && out.length < want; round += 1) {
-        var result = await bridge.search(phrase, { count: want - out.length });
+        var result = await bridge.search(text, { count: want - out.length });
         var items = images(result);
         if (!items.length) break;
         items.forEach(function (item) {
@@ -459,7 +448,6 @@
   return {
     MAX_IMAGES: MAX_IMAGES,
     query: query,
-    searchPhrase: searchPhrase,
     images: images,
     open: open,
   };
